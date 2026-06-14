@@ -1,0 +1,64 @@
+INFO:     Started server process [4016]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     127.0.0.1:9710 - "WebSocket /ws" [accepted]
+INFO:     connection open
+INFO:     connection closed
+INFO:     127.0.0.1:11449 - "WebSocket /ws" [accepted]
+INFO:     connection open
+INFO:     connection closed
+INFO:     127.0.0.1:16502 - "WebSocket /ws" [accepted]
+INFO:     connection open
+INFO:     connection closed
+INFO:     127.0.0.1:16521 - "WebSocket /ws" [accepted]
+INFO:     connection open
+INFO:     connection closed
+INFO:     127.0.0.1:16543 - "WebSocket /ws" [accepted]
+INFO:     connection open
+INFO:     connection closed
+INFO:     127.0.0.1:18807 - "WebSocket /ws" [accepted]
+INFO:     connection open
+INFO:     connection closed
+INFO:     127.0.0.1:18823 - "WebSocket /ws" [accepted]
+INFO:     connection open
+INFO:     connection closed
+INFO:     127.0.0.1:20142 - "WebSocket /ws" [accepted]
+INFO:     connection open
+INFO:     127.0.0.1:20315 - "WebSocket /ws" [accepted]
+INFO:     connection open
+INFO:     connection closed
+INFO:     connection closed
+--- Logging error in Loguru Handler #1 ---
+Record was: {'elapsed': datetime.timedelta(days=1, seconds=8618, microseconds=274436), 'exception': None, 'extra': {}, 'file': (name='data_stream.py', path='C:\\dev\\bybit\\data_stream.py'), 'function': 'handle_message', 'level': (name='INFO', no=20, icon='\u2139\ufe0f'), 'line': 156, 'message': "Bybit subscription response: {'success': True, 'ret_msg': 'subscribe', 'conn_id': 'd8bu17rc3kkoldr0r0bg-21419', 'op': 'subscribe'}", 'module': 'data_stream', 'name': 'data_stream', 'process': (id=4016, name='MainProcess'), 'thread': (id=19272, name='MainThread'), 'time': datetime(2026, 6, 8, 0, 53, 29, 18315, tzinfo=datetime.timezone(datetime.timedelta(seconds=25200), 'SE Asia Standard Time'))}
+Traceback (most recent call last):
+  File "C:\dev\bybit\.venv\Lib\site-packages\loguru\_handler.py", line 206, in emit
+    self._sink.write(str_record)
+  File "C:\dev\bybit\.venv\Lib\site-packages\loguru\_file_sink.py", line 204, in write
+    self._terminate_file(is_rotating=True)
+  File "C:\dev\bybit\.venv\Lib\site-packages\loguru\_file_sink.py", line 276, in _terminate_file
+    os.rename(old_path, renamed_path)
+PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\dev\\bybit\\scanner.log' -> 'C:\\dev\\bybit\\scanner.2026-06-07_01-02-06_542517.log'
+--- End of logging error ---
+--- Logging error in Loguru Handler #1 ---
+Record was: {'elapsed': datetime.timedelta(days=1, seconds=8618, microseconds=362836), 'exception': None, 'extra': {}, 'file': (name='web_server.py', path='C:\\dev\\bybit\\web_server.py'), 'function': 'pubsub_listener', 'level': (name='INFO', no=20, icon='\u2139\ufe0f'), 'line': 193, 'message': 'Broadcasting alert: {"symbol": "SUIUSDT", "score": 17.87, "price": 0.7497, "reasoning": ["Relative Strength"], "timestam...', 'module': 'web_server', 'name': 'web_server', 'process': (id=4016, name='MainProcess'), 'thread': (id=1888, name='Thread-3 (run_web_server)'), 'time': datetime(2026, 6, 8, 0, 53, 29, 106715, tzinfo=datetime.timezone(datetime.timedelta(seconds=25200), 'SE Asia Standard Time'))}
+Traceback (most recent call last):
+  File "C:\dev\bybit\.venv\Lib\site-packages\loguru\_handler.py", line 206, in emit
+    self._sink.write(str_record)
+  File "C:\dev\bybit\.venv\Lib\site-packages\loguru\_file_sink.py", line 204, in write
+    self._terminate_file(is_rotating=True)
+  File "C:\dev\bybit\.venv\Lib\site-packages\loguru\_file_sink.py", line 276, in _terminate_file
+    os.rename(old_path, renamed_path)
+PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\dev\\bybit\\scanner.log' -> 'C:\\dev\\bybit\\scanner.2026-06-07_01-02-06_542517.log'
+--- End of logging error ---
+--- Logging error in Loguru Handler #1 ---
+Record was: {'elapsed': datetime.timedelta(days=1, seconds=8618, microseconds=380335), 'exception': None, 'extra': {}, 'file': (name='web_server.py', path='C:\\dev\\bybit\\web_server.py'), 'function': 'pubsub_listener', 'level': (name='INFO', no=20, icon='\u2139\ufe0f'), 'line': 193, 'message': 'Broadcasting alert: {"symbol": "GRTUSDT", "score": 17.8, "price": 0.02006, "reasoning": ["Relative Strength"], "timestam...', 'module': 'web_server', 'name': 'web_server', 'process': (id=4016, name='MainProcess'), 'thread': (id=1888, name='Thread-3 (run_web_server)'), 'time': datetime(2026, 6, 8, 0, 53, 29, 124214, tzinfo=datetime.timezone(datetime.timedelta(seconds=25200), 'SE Asia Standard Time'))}
+Traceback (most recent call last):
+  File "C:\dev\bybit\.venv\Lib\site-packages\loguru\_handler.py", line 206, in emit
+    self._sink.write(str_record)
+  File "C:\dev\bybit\.venv\Lib\site-packages\loguru\_file_sink.py", line 204, in write
+    self._terminate_file(is_rotating=True)
+  File "C:\dev\bybit\.venv\Lib\site-packages\loguru\_file_sink.py", line 276, in _terminate_file
+    os.rename(old_path, renamed_path)
+PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\dev\\bybit\\scanner.log' -> 'C:\\dev\\bybit\\scanner.2026-06-07_01-02-06_542517.log'
+--- End of logging error ---

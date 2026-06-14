@@ -1,0 +1,1358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bybit Crypto Scanner Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;500;800&family=Unbounded:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #050505;
+            --panel: rgba(7, 13, 15, 0.86);
+            --panel-strong: rgba(6, 10, 12, 0.94);
+            --panel-muted: rgba(8, 12, 14, 0.72);
+            --accent: #00f3ff;
+            --accent-dim: rgba(0, 243, 255, 0.16);
+            --text: #e0e0e0;
+            --muted: #7c8b91;
+            --border: rgba(137, 164, 166, 0.18);
+            --error: #ff3e3e;
+            --warning: #eab308;
+            --success: #00ff9d;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            min-height: 100vh;
+            background:
+                linear-gradient(120deg, rgba(0, 243, 255, 0.035), rgba(0, 255, 157, 0.018), rgba(234, 179, 8, 0.014), rgba(0, 243, 255, 0.026)),
+                var(--bg);
+            background-size: 220% 220%, auto;
+            color: var(--text);
+            font-family: 'JetBrains Mono', monospace;
+            overflow-x: hidden;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        ::-webkit-scrollbar {
+            width: 10px;
+            height: 10px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #050505;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: rgba(0, 243, 255, 0.35);
+            border: 2px solid #050505;
+        }
+
+        h1, h2, h3 {
+            font-family: 'Unbounded', sans-serif;
+            text-transform: uppercase;
+            letter-spacing: 0;
+        }
+
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            background:
+                linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.055) 50%),
+                linear-gradient(90deg, rgba(255, 0, 0, 0.014), rgba(0, 255, 0, 0.006), rgba(0, 0, 255, 0.014));
+            background-size: 100% 2px, 3px 100%;
+            opacity: 0.5;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        .glass-panel {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            backdrop-filter: blur(10px);
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.26);
+            contain: layout paint;
+        }
+
+        .terminal-label {
+            display: inline-flex;
+            align-items: center;
+            border: 1px solid var(--accent);
+            color: var(--accent);
+            padding: 0.25rem 0.75rem;
+            font-size: 0.68rem;
+            text-transform: uppercase;
+            background: rgba(0, 243, 255, 0.025);
+        }
+
+        .metric-value {
+            color: var(--accent);
+            font-weight: 800;
+        }
+
+        .neo-btn {
+            border: 1px solid var(--accent);
+            color: var(--accent);
+            background: transparent;
+            text-transform: uppercase;
+            transition: 0.2s ease;
+        }
+
+        .neo-btn:hover {
+            background: var(--accent);
+            color: #001011;
+            box-shadow: 0 0 18px var(--accent-dim);
+        }
+
+        .neo-chip {
+            border: 1px solid var(--border);
+            background: rgba(137, 164, 166, 0.07);
+            color: var(--accent);
+            text-transform: uppercase;
+            min-height: 22px;
+            display: inline-flex;
+            align-items: center;
+        }
+
+        .status-dot {
+            width: 0.7rem;
+            height: 0.7rem;
+            display: inline-block;
+            border-radius: 999px;
+            box-shadow: 0 0 14px currentColor;
+        }
+
+        .score-track {
+            background: rgba(255, 255, 255, 0.08);
+            height: 0.25rem;
+            overflow: hidden;
+        }
+
+        .score-fill {
+            height: 100%;
+            transition: width 0.18s ease;
+        }
+
+        .modal-backdrop {
+            background: rgba(0, 0, 0, 0.72);
+            backdrop-filter: blur(8px);
+        }
+
+        .alerts-scroll {
+            max-height: min(74vh, 820px);
+            overflow-y: auto;
+            padding-right: 0.25rem;
+            scroll-behavior: smooth;
+        }
+
+        .alert-card {
+            min-height: 214px;
+            content-visibility: auto;
+            contain-intrinsic-size: 240px;
+        }
+
+        .signal-card {
+            min-height: 180px;
+            background: var(--panel-muted);
+            border-color: rgba(137, 164, 166, 0.14);
+            opacity: 0.86;
+        }
+
+        .signal-card .neo-chip,
+        .signal-card .metric-value {
+            color: #a9d9dc;
+        }
+
+        .signal-card .neo-btn {
+            border-color: rgba(137, 164, 166, 0.28);
+            color: #b4c7ca;
+        }
+
+        .stat-card {
+            border-color: rgba(0, 243, 255, 0.26);
+            box-shadow: 0 12px 34px rgba(0, 0, 0, 0.32);
+        }
+
+        .super-card {
+            background: rgba(18, 13, 6, 0.92);
+            border-color: rgba(234, 179, 8, 0.48);
+            box-shadow: 0 0 0 1px rgba(234, 179, 8, 0.12), 0 14px 42px rgba(0, 0, 0, 0.38);
+        }
+
+        .liquidation-card {
+            background: rgba(16, 10, 13, 0.9);
+            border-color: rgba(255, 62, 62, 0.28);
+            box-shadow: 0 12px 34px rgba(0, 0, 0, 0.32);
+        }
+
+        .quiet-box {
+            border: 1px solid var(--border);
+            background: rgba(0, 0, 0, 0.22);
+        }
+
+        #status-bar {
+            opacity: 0.82;
+        }
+
+        .price-cell {
+            min-height: 64px;
+        }
+
+        .truncate-soft {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .loading-pulse {
+            animation: pulse-opacity 1.4s ease-in-out infinite;
+        }
+
+        .boot-progress {
+            height: 4px;
+            overflow: hidden;
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .boot-progress-fill {
+            height: 100%;
+            width: 8%;
+            background: var(--warning);
+            box-shadow: 0 0 14px rgba(234, 179, 8, 0.55);
+            transition: width 0.4s ease;
+        }
+
+        @keyframes soft-gradient-shift {
+            0%, 100% { background-position: 0% 50%, center, center, center; }
+            50% { background-position: 100% 50%, center, center, center; }
+        }
+
+        .card-details > summary {
+            cursor: pointer;
+            list-style: none;
+        }
+
+        .card-details > summary::-webkit-details-marker {
+            display: none;
+        }
+
+        .card-details[open] > summary {
+            color: var(--accent);
+        }
+
+        .stat-event-arrival {
+            animation: stat-event-arrival 1.2s ease-out;
+        }
+
+        @keyframes stat-event-arrival {
+            0% {
+                transform: translateY(-6px) scale(1.01);
+                box-shadow: 0 0 0 1px rgba(0, 255, 157, 0.85), 0 0 42px rgba(0, 255, 157, 0.38);
+            }
+            35% {
+                transform: translateY(0) scale(1);
+                box-shadow: 0 0 0 1px rgba(0, 243, 255, 0.72), 0 0 34px rgba(0, 243, 255, 0.32);
+            }
+            100% {
+                transform: none;
+                box-shadow: 0 0 0 1px rgba(0, 243, 255, 0.03), 0 18px 56px rgba(0, 0, 0, 0.28);
+            }
+        }
+
+        .tier-a { color: var(--success); }
+        .tier-b { color: var(--warning); }
+        .tier-c { color: var(--error); }
+
+        @keyframes pulse-opacity {
+            0%, 100% { opacity: 0.55; }
+            50% { opacity: 1; }
+        }
+
+        @media (max-width: 640px) {
+            .glass-panel {
+                backdrop-filter: blur(6px);
+                box-shadow: 0 0 0 1px rgba(0, 243, 255, 0.03), 0 16px 48px rgba(0, 0, 0, 0.28);
+            }
+
+            .alerts-scroll {
+                max-height: none;
+                overflow-y: visible;
+                padding-right: 0;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            html { scroll-behavior: auto; }
+            body { animation: none; }
+            .score-fill { transition: none; }
+        }
+    </style>
+</head>
+<body>
+    <main class="relative z-10 mx-auto max-w-[1500px] px-3 py-4 sm:px-4 lg:px-6">
+        <section id="high-alerts-section" class="mb-6 hidden">
+            <div class="mb-4 flex items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-sm text-[var(--warning)]">Super Alerts</h2>
+                    <p class="mt-1 text-[10px] uppercase text-[var(--muted)]">Telegram-grade super alerts only</p>
+                </div>
+                <span id="high-alert-count" class="terminal-label border-[var(--warning)] text-[var(--warning)]">0 active</span>
+            </div>
+            <div id="high-alerts-grid" class="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3"></div>
+        </section>
+
+        <section id="loading-alert" class="glass-panel mb-6 border-l-2 border-l-[var(--warning)] p-4">
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <h2 class="text-sm text-[var(--warning)]">Updating market data</h2>
+                    <p class="mt-2 text-xs text-[var(--muted)]">Connecting to live stream and waiting for the first signals.</p>
+                </div>
+                <div class="loading-pulse text-xs font-bold uppercase text-[var(--warning)]">
+                    <span id="boot-progress-label">0%</span> syncing...
+                </div>
+            </div>
+            <div class="boot-progress mt-4">
+                <div id="boot-progress-fill" class="boot-progress-fill"></div>
+            </div>
+        </section>
+
+        <section id="liquidation-alerts-section" class="mb-6 hidden">
+            <div class="mb-4 flex items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-sm text-white">Liquidation Alerts</h2>
+                    <p class="mt-1 text-[10px] uppercase text-[var(--muted)]">5m liquidation pressure with price confirmation</p>
+                </div>
+                <span id="liquidation-alert-count" class="terminal-label">0 active</span>
+            </div>
+            <div id="liquidation-alerts-grid" class="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3"></div>
+        </section>
+
+        <section id="liquidation-ai-section" class="mb-6">
+            <div class="mb-4 flex items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-sm text-white">Liquidation AI</h2>
+                    <p class="mt-1 text-[10px] uppercase text-[var(--muted)]">Continuation vs mean reversion from historical liquidation events</p>
+                </div>
+                <span id="liquidation-ai-count" class="terminal-label">0 events</span>
+            </div>
+            <div class="glass-panel overflow-x-auto p-3">
+                <table class="w-full min-w-[760px] text-left text-[11px]">
+                    <thead class="text-[10px] uppercase text-[var(--muted)]">
+                        <tr>
+                            <th class="px-2 py-2">Time</th>
+                            <th class="px-2 py-2">Symbol</th>
+                            <th class="px-2 py-2">Side</th>
+                            <th class="px-2 py-2">Liq USD</th>
+                            <th class="px-2 py-2">Continuation</th>
+                            <th class="px-2 py-2">Mean Rev</th>
+                            <th class="px-2 py-2">Signal</th>
+                            <th class="px-2 py-2">Confidence</th>
+                            <th class="px-2 py-2">Sample</th>
+                        </tr>
+                    </thead>
+                    <tbody id="liquidation-ai-body" class="divide-y divide-[rgba(255,255,255,0.08)]"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="mb-6">
+            <div class="mb-4 flex items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-sm text-white">Statistical Events</h2>
+                    <p class="mt-1 text-[10px] uppercase text-[var(--muted)]">Impulse events enriched with historical edge</p>
+                </div>
+                <span id="stat-event-count" class="terminal-label">0 active</span>
+            </div>
+            <div id="stat-events-grid" class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3"></div>
+        </section>
+
+        <section>
+            <div class="mb-4 flex items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-sm text-white">Signals</h2>
+                    <p class="mt-1 text-[10px] uppercase text-[var(--muted)]">Live enriched alerts from scanner_alerts</p>
+                </div>
+                <span id="alert-count" class="terminal-label">0 active</span>
+            </div>
+            <div class="alerts-scroll">
+                <div id="alerts-grid" class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"></div>
+            </div>
+        </section>
+
+        <footer class="mt-6">
+            <section id="status-bar" class="glass-panel border-l-2 border-l-[var(--accent)] px-3 py-2 text-[10px] uppercase">
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <span class="text-[var(--accent)]">BYBIT_SPOT_SCANNER_V1</span>
+                    <span class="text-[var(--muted)]">Scanner Dashboard</span>
+                    <span class="text-[var(--muted)]">Sync: <span id="last-update" class="metric-value">Never</span></span>
+                    <span class="inline-flex items-center gap-1 text-[var(--muted)]">Streamer <span id="status-streamer" class="status-dot text-[var(--error)]"></span></span>
+                    <span class="inline-flex items-center gap-1 text-[var(--muted)]">Engine <span id="status-engine" class="status-dot text-[var(--error)]"></span></span>
+                    <span class="inline-flex items-center gap-1 text-[var(--muted)]">Redis <span id="status-redis" class="status-dot text-[var(--error)]"></span></span>
+                    <span class="text-[var(--muted)]">Msgs/s: <span id="msgs-sec" class="metric-value">0</span></span>
+                    <span class="text-[var(--muted)]">Loop: <span id="loop-latency" class="metric-value">0</span>ms</span>
+                    <span class="text-[var(--muted)]">Uptime: <span id="uptime" class="metric-value">0</span>s</span>
+                    <a class="neo-btn px-3 py-2 text-[10px] font-bold" href="/health-report" target="_blank" rel="noopener">health</a>
+                    <a class="neo-btn px-3 py-2 text-[10px] font-bold" href="/trader-description" target="_blank" rel="noopener">description</a>
+                    <a class="neo-btn px-3 py-2 text-[10px] font-bold" href="https://t.me/scannerbb_bot" target="_blank" rel="noopener">TLG_BOT</a>
+                    <a class="neo-btn px-3 py-2 text-[10px] font-bold" href="https://t.me/pokeusr" target="_blank" rel="noopener">contact</a>
+                </div>
+            </section>
+        </footer>
+    </main>
+
+    <div id="details-modal" class="modal-backdrop fixed inset-0 z-40 hidden items-center justify-center p-4">
+        <div class="glass-panel w-full max-w-md border-t-2 border-t-[var(--accent)] p-6">
+            <h2 id="modal-symbol" class="mb-5 text-lg text-white"></h2>
+            <div class="space-y-4 text-xs">
+                <div>
+                    <div class="mb-2 flex justify-between text-[var(--muted)]"><span>Z-SCORE</span></div>
+                    <div class="score-track"><div id="z-score-bar" class="score-fill bg-[var(--accent)]" style="width: 0%"></div></div>
+                </div>
+                <div>
+                    <div class="mb-2 flex justify-between text-[var(--muted)]"><span>SQUEEZE</span></div>
+                    <div class="score-track"><div id="squeeze-bar" class="score-fill bg-[var(--success)]" style="width: 0%"></div></div>
+                </div>
+                <div>
+                    <div class="mb-2 flex justify-between text-[var(--muted)]"><span>ABSORPTION</span></div>
+                    <div class="score-track"><div id="absorption-bar" class="score-fill bg-[var(--warning)]" style="width: 0%"></div></div>
+                </div>
+                <div>
+                    <div class="mb-2 flex justify-between text-[var(--muted)]"><span>RELATIVE_STRENGTH</span></div>
+                    <div class="score-track"><div id="rs-bar" class="score-fill bg-[var(--accent)]" style="width: 0%"></div></div>
+                </div>
+            </div>
+            <button onclick="closeModal()" class="neo-btn mt-6 w-full px-4 py-3 text-xs font-bold">Close</button>
+        </div>
+    </div>
+
+    <script>
+        const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const ws = new WebSocket(`${wsProtocol}//${window.location.host}/ws`);
+        const alertsGrid = document.getElementById('alerts-grid');
+        const statEventsGrid = document.getElementById('stat-events-grid');
+        const statEventCount = document.getElementById('stat-event-count');
+        const liquidationAlertsSection = document.getElementById('liquidation-alerts-section');
+        const liquidationAlertsGrid = document.getElementById('liquidation-alerts-grid');
+        const liquidationAlertCount = document.getElementById('liquidation-alert-count');
+        const liquidationAiBody = document.getElementById('liquidation-ai-body');
+        const liquidationAiCount = document.getElementById('liquidation-ai-count');
+        const highAlertsSection = document.getElementById('high-alerts-section');
+        const highAlertsGrid = document.getElementById('high-alerts-grid');
+        const alertCount = document.getElementById('alert-count');
+        const highAlertCount = document.getElementById('high-alert-count');
+        const loadingAlert = document.getElementById('loading-alert');
+        const bootProgressFill = document.getElementById('boot-progress-fill');
+        const bootProgressLabel = document.getElementById('boot-progress-label');
+        const alertCards = {}; // Store cards by symbol
+        const statEventCards = {};
+        const liquidationAlertCards = {};
+        const highAlertCards = {};
+        const priceCells = {};
+        const trackedSymbolsCount = 100;
+        const maxAlertCards = 8;
+        const maxHighAlertCards = 50;
+        const maxLiquidationAlertCards = 20;
+        const highAlertScoreThreshold = 100;
+        const dashboardStartedAtMs = Date.now();
+        const seenHighAlertKeys = new Set();
+        const seenSignalKeys = new Set();
+        let lastStatusRender = 0;
+        let hasInitialData = false;
+        let bootProgress = 0;
+        let sharedAudioContext = null;
+        const heartbeatHealthySeconds = 120;
+        const bootProgressTimer = setInterval(() => {
+            if (hasInitialData) return;
+            bootProgress = Math.min(92, bootProgress + Math.max(1, Math.round((92 - bootProgress) * 0.08)));
+            if (bootProgressFill) bootProgressFill.style.width = `${bootProgress}%`;
+            if (bootProgressLabel) bootProgressLabel.textContent = `${bootProgress}%`;
+        }, 700);
+
+        function hideLoadingAlert() {
+            if (!hasInitialData && loadingAlert) {
+                hasInitialData = true;
+                clearInterval(bootProgressTimer);
+                if (bootProgressFill) bootProgressFill.style.width = '100%';
+                if (bootProgressLabel) bootProgressLabel.textContent = '100%';
+                loadingAlert.classList.add('hidden');
+            }
+        }
+
+        function getAudioContext() {
+            if (!sharedAudioContext) {
+                sharedAudioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (sharedAudioContext.state === 'suspended') {
+                sharedAudioContext.resume().catch(error => console.debug('Audio resume unavailable:', error));
+            }
+            return sharedAudioContext;
+        }
+
+        function unlockDashboardAudio() {
+            try {
+                getAudioContext();
+            } catch (error) {
+                console.debug('Audio unlock unavailable:', error);
+            }
+        }
+
+        document.addEventListener('pointerdown', unlockDashboardAudio, { once: true });
+        document.addEventListener('keydown', unlockDashboardAudio, { once: true });
+
+        // Beep sound for high score alerts
+        function playBeep(repeats = 1) {
+            try {
+                const audioContext = getAudioContext();
+                for (let i = 0; i < repeats; i++) {
+                    const start = audioContext.currentTime + i * 0.22;
+                    const oscillator = audioContext.createOscillator();
+                    const gainNode = audioContext.createGain();
+                    oscillator.connect(gainNode);
+                    gainNode.connect(audioContext.destination);
+                    oscillator.frequency.value = 880;
+                    gainNode.gain.setValueAtTime(0.001, start);
+                    gainNode.gain.exponentialRampToValueAtTime(0.28, start + 0.01);
+                    gainNode.gain.exponentialRampToValueAtTime(0.001, start + 0.11);
+                    oscillator.start(start);
+                    oscillator.stop(start + 0.12);
+                }
+            } catch (error) {
+                console.debug('Audio alert unavailable:', error);
+            }
+        }
+
+        function playStatEventSound() {
+            try {
+                const audioContext = getAudioContext();
+                const now = audioContext.currentTime;
+                const notes = [392, 523.25, 659.25, 987.77, 739.99];
+
+                notes.forEach((frequency, index) => {
+                    const start = now + index * 0.075;
+                    const oscillator = audioContext.createOscillator();
+                    const gainNode = audioContext.createGain();
+                    oscillator.type = index % 2 === 0 ? 'triangle' : 'sawtooth';
+                    oscillator.frequency.setValueAtTime(frequency * 0.72, start);
+                    oscillator.frequency.exponentialRampToValueAtTime(frequency, start + 0.045);
+                    oscillator.connect(gainNode);
+                    gainNode.connect(audioContext.destination);
+                    gainNode.gain.setValueAtTime(0.001, start);
+                    gainNode.gain.exponentialRampToValueAtTime(0.2, start + 0.012);
+                    gainNode.gain.exponentialRampToValueAtTime(0.001, start + 0.09);
+                    oscillator.start(start);
+                    oscillator.stop(start + 0.1);
+                });
+
+                const noiseBuffer = audioContext.createBuffer(1, audioContext.sampleRate * 0.08, audioContext.sampleRate);
+                const channel = noiseBuffer.getChannelData(0);
+                for (let i = 0; i < channel.length; i++) {
+                    channel[i] = (Math.random() * 2 - 1) * (1 - i / channel.length);
+                }
+                const noise = audioContext.createBufferSource();
+                const filter = audioContext.createBiquadFilter();
+                const gainNode = audioContext.createGain();
+                noise.buffer = noiseBuffer;
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(1800, now + 0.35);
+                gainNode.gain.setValueAtTime(0.001, now + 0.35);
+                gainNode.gain.exponentialRampToValueAtTime(0.12, now + 0.365);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.43);
+                noise.connect(filter);
+                filter.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+                noise.start(now + 0.35);
+                noise.stop(now + 0.44);
+            } catch (error) {
+                console.debug('Stat event audio unavailable:', error);
+            }
+        }
+
+        ws.onmessage = function(event) {
+            let data;
+            try {
+                data = JSON.parse(event.data);
+            } catch (error) {
+                console.warn('Ignored non-JSON websocket message:', event.data);
+                return;
+            }
+
+            if (data.type === 'system_status') {
+                updateStatusBar(data);
+                const heartbeats = data.heartbeats || {};
+                const now = Date.now() / 1000;
+                const streamerAlive = heartbeats['Streamer'] && now - heartbeats['Streamer'] < heartbeatHealthySeconds;
+                const engineAlive = heartbeats['Engine'] && now - heartbeats['Engine'] < heartbeatHealthySeconds;
+                if (data.redis_status === 'alive' && streamerAlive && engineAlive) {
+                    bootProgress = Math.max(bootProgress, 96);
+                    if (bootProgressFill) bootProgressFill.style.width = `${bootProgress}%`;
+                    if (bootProgressLabel) bootProgressLabel.textContent = 'live';
+                }
+            } else if (isSuperAlert(data)) {
+                processSuperAlert(data, { allowSound: true });
+            } else if (isLiquidationAlert(data)) {
+                processLiquidationAlert(data);
+            } else if (isStatEvent(data)) {
+                processStatEvent(data, { allowSound: true });
+            } else {
+                processSignalAlert(data);
+            }
+        };
+
+        function scoreClass(score) {
+            if (score > 90) return 'bg-[var(--success)] text-[var(--success)]';
+            if (score > 80) return 'bg-[var(--warning)] text-[var(--warning)]';
+            return 'bg-[var(--error)] text-[var(--error)]';
+        }
+
+        function formatPrice(price) {
+            const value = Number(price);
+            if (!Number.isFinite(value)) return String(price);
+            const decimals = value < 0.01 ? 8 : value < 1 ? 5 : value < 10 ? 4 : 2;
+            return value.toLocaleString(undefined, {
+                minimumFractionDigits: 0,
+                maximumFractionDigits: decimals
+            });
+        }
+
+        function formatUsd(value) {
+            const number = Number(value);
+            if (!Number.isFinite(number)) return 'N/A';
+            if (number >= 1_000_000) return `$${(number / 1_000_000).toFixed(2)}M`;
+            if (number >= 1_000) return `$${(number / 1_000).toFixed(1)}K`;
+            return `$${number.toFixed(0)}`;
+        }
+
+        function formatTime(timestampMs) {
+            const timestamp = Number(timestampMs);
+            if (!Number.isFinite(timestamp) || timestamp <= 0) return 'N/A';
+            return new Date(timestamp).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+        }
+
+        function toNumber(value, fallback = 0) {
+            const number = Number(value);
+            return Number.isFinite(number) ? number : fallback;
+        }
+
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, char => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            }[char]));
+        }
+
+        function tierClass(tier) {
+            if (tier === 'A-TIER') return 'tier-a';
+            if (tier === 'B-TIER') return 'tier-b';
+            return 'tier-c';
+        }
+
+        function updateCounts() {
+            if (alertCount) alertCount.textContent = `${alertsGrid.children.length} active`;
+            if (statEventCount) statEventCount.textContent = `${statEventsGrid.children.length} active`;
+            if (liquidationAlertCount) liquidationAlertCount.textContent = `${liquidationAlertsGrid.children.length} active`;
+            if (highAlertCount) highAlertCount.textContent = `${highAlertsGrid.children.length} active`;
+        }
+
+        function isSuperAlert(data) {
+            return data && (data.type === 'super_alert' || data.source_type === 'super_alert');
+        }
+
+        function isStatEvent(data) {
+            return data && data.id && data.symbol && (data.direction === 'UP_IMPULSE' || data.direction === 'DOWN_IMPULSE');
+        }
+
+        function isLiquidationAlert(data) {
+            return data && data.type === 'liquidation_alert';
+        }
+
+        function superAlertKey(data) {
+            return `${data.symbol}:${data.timestamp}:${data.direction || ''}:${data.change_pct || ''}`;
+        }
+
+        function processSignalAlert(data) {
+            const { symbol, score, debug } = data;
+            if (!symbol) return;
+            seenSignalKeys.add(`${symbol}:${data.timestamp || ''}:${score || ''}`);
+
+            if (alertCards[symbol]) {
+                updateCard(symbol, data);
+            } else {
+                createCard(data);
+            }
+
+            hideLoadingAlert();
+
+            if (debug) {
+                console.log(`Debug for ${symbol}:`, debug);
+            }
+        }
+
+        function processSuperAlert(data, options = {}) {
+            const key = superAlertKey(data);
+            const isNew = !seenHighAlertKeys.has(key);
+            upsertHighAlert(data);
+            hideLoadingAlert();
+
+            if (isNew && options.allowSound) {
+                playBeep(3);
+            }
+        }
+
+        function processLiquidationAlert(data) {
+            upsertLiquidationAlert(data);
+            hideLoadingAlert();
+        }
+
+        function processStatEvent(data, options = {}) {
+            const key = `stat-event-${data.id}`;
+            const isNew = !statEventCards[key];
+            upsertStatEvent(data);
+            hideLoadingAlert();
+
+            if (isNew && options.allowSound) {
+                playStatEventSound();
+                const card = statEventCards[key];
+                if (card) {
+                    card.classList.remove('stat-event-arrival');
+                    void card.offsetWidth;
+                    card.classList.add('stat-event-arrival');
+                }
+            }
+        }
+
+        async function hydrateRecentAlerts() {
+            try {
+                const response = await fetch('/api/recent-alerts?limit=100');
+                if (!response.ok) return;
+                const payload = await response.json();
+                const alerts = Array.isArray(payload.alerts) ? payload.alerts : [];
+                alerts.forEach(alert => {
+                    if (isSuperAlert(alert)) {
+                        processSuperAlert(alert);
+                    } else if (isLiquidationAlert(alert)) {
+                        processLiquidationAlert(alert);
+                    } else {
+                        processSignalAlert(alert);
+                    }
+                });
+            } catch (error) {
+                console.error('Recent alerts unavailable:', error);
+            }
+        }
+
+        hydrateRecentAlerts();
+        setInterval(hydrateRecentAlerts, 10000);
+
+        function formatOutcomePct(value) {
+            const number = Number(value);
+            if (!Number.isFinite(number)) return 'pending';
+            const sign = number > 0 ? '+' : '';
+            return `${sign}${number.toFixed(2)}%`;
+        }
+
+        function pctColor(value) {
+            const number = Number(value);
+            if (!Number.isFinite(number) || number === 0) return 'var(--muted)';
+            return number > 0 ? 'var(--success)' : 'var(--error)';
+        }
+
+        function renderPct(value, className = 'metric-value') {
+            return `<span class="${className}" style="color: ${pctColor(value)};">${escapeHtml(formatOutcomePct(value))}</span>`;
+        }
+
+        function directionLabel(direction) {
+            if (direction === 'UP_IMPULSE') return 'Up move';
+            if (direction === 'DOWN_IMPULSE') return 'Down move';
+            return direction || 'Move';
+        }
+
+        function renderAfterEventSummary(event) {
+            return [5, 15, 30, 60].map(windowMinutes => `
+                <div class="border border-[var(--border)] bg-black/30 p-2">
+                    <div class="text-[var(--muted)]">${windowMinutes}m</div>
+                    <div>${renderPct(event[`future_return_${windowMinutes}m`])}</div>
+                </div>
+            `).join('');
+        }
+
+        function renderOutcomeDetailRow(event, windowMinutes, pullbackLabel) {
+            return `
+                <div class="grid grid-cols-4 items-center gap-1 border-b border-[var(--border)] py-1 last:border-b-0">
+                    <div class="font-bold text-white">${windowMinutes}m</div>
+                    <div>${renderPct(event[`future_return_${windowMinutes}m`], '')}</div>
+                    <div>${renderPct(event[`max_favorable_${windowMinutes}m`], '')}</div>
+                    <div>${renderPct(event[`pullback_or_bounce_${windowMinutes}m`], '')}</div>
+                </div>
+            `;
+        }
+
+        function renderOutcomeDetails(event, pullbackLabel) {
+            return `
+                <div class="mb-3 border border-[var(--border)] bg-black/30 p-2 text-[10px] uppercase">
+                    <div class="mb-2 flex items-center justify-between">
+                        <div class="font-bold text-white">Detailed Outcome</div>
+                        <div class="text-[var(--muted)]">Result / Max / ${pullbackLabel}</div>
+                    </div>
+                    <div class="grid grid-cols-4 gap-1 border-b border-[var(--border)] pb-1 text-[var(--muted)]">
+                        <div>Time</div>
+                        <div>Result</div>
+                        <div>Max</div>
+                        <div>${pullbackLabel}</div>
+                    </div>
+                    ${[5, 15, 30, 60].map(windowMinutes => renderOutcomeDetailRow(event, windowMinutes, pullbackLabel)).join('')}
+                </div>
+            `;
+        }
+
+        function renderStatEventContent(event) {
+            const stats = event.stats || {};
+            const direction = String(event.direction || '');
+            const isUp = direction === 'UP_IMPULSE';
+            const accent = isUp ? 'var(--success)' : 'var(--error)';
+            const matches = stats.sample_size ?? 0;
+            const confidence = stats.confidence || 'LOW';
+            const bias = stats.bias || 'LOW_SAMPLE';
+            const pullbackLabel = isUp ? 'Pullback' : 'Bounce';
+            return `
+                <div class="mb-3 flex items-start justify-between gap-3 border-b border-[var(--border)] pb-3">
+                    <div class="min-w-0">
+                        <div class="mb-2 inline-flex border px-2 py-1 text-[10px] font-bold uppercase" style="border-color: ${accent}; color: ${accent};">${escapeHtml(directionLabel(direction))}</div>
+                        <h2 class="truncate-soft text-base font-bold text-white">${escapeHtml(event.symbol)}</h2>
+                        <p class="mt-1 text-[10px] uppercase text-[var(--muted)]">${new Date(toNumber(event.timestamp_ms)).toLocaleString()}</p>
+                    </div>
+                    <div class="border bg-black/40 px-3 py-2 text-right" style="border-color: ${accent};">
+                        <div class="text-[10px] text-[var(--muted)]">Before event</div>
+                        <div class="text-sm font-bold">${renderPct(event.price_change_15m, '')} / ${renderPct(event.price_change_30m, '')}</div>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <div class="mb-2 text-[10px] font-bold uppercase text-white">After event</div>
+                    <div class="grid grid-cols-4 gap-2 text-[10px] uppercase">
+                        ${renderAfterEventSummary(event)}
+                    </div>
+                </div>
+                <button class="neo-btn mb-3 w-full px-4 py-3 text-xs font-bold" onclick="openChart('${escapeHtml(event.symbol)}')">trading<b>view</b></button>
+                <details class="card-details border border-[var(--border)] bg-black/30 p-3 text-[10px]">
+                    <summary class="flex items-center justify-between uppercase text-[var(--muted)]">
+                        <span>Details</span>
+                        <span>+</span>
+                    </summary>
+                    <div class="mt-3">
+                        <div class="mb-3 grid grid-cols-3 gap-2 uppercase">
+                            <div class="border border-[var(--border)] bg-black/30 p-2">
+                                <div class="text-[var(--muted)]">Matches</div>
+                                <div class="metric-value">${escapeHtml(matches)}</div>
+                            </div>
+                            <div class="border border-[var(--border)] bg-black/30 p-2">
+                                <div class="text-[var(--muted)]">Confidence</div>
+                                <div class="metric-value">${escapeHtml(confidence)}</div>
+                            </div>
+                            <div class="border border-[var(--border)] bg-black/30 p-2">
+                                <div class="text-[var(--muted)]">Bias</div>
+                                <div class="metric-value">${escapeHtml(bias)}</div>
+                            </div>
+                        </div>
+                        ${renderOutcomeDetails(event, pullbackLabel)}
+                        <div class="mb-3 grid grid-cols-3 gap-2 uppercase">
+                            <div class="border border-[var(--border)] bg-black/30 p-2">
+                                <div class="text-[var(--muted)]">Volume</div>
+                                <div class="metric-value">${escapeHtml(event.volume_ratio_60m)}x</div>
+                            </div>
+                            <div class="border border-[var(--border)] bg-black/30 p-2">
+                                <div class="text-[var(--muted)]">VWAP</div>
+                                <div>${renderPct(event.vwap_distance_60m_pct)}</div>
+                            </div>
+                            <div class="border border-[var(--border)] bg-black/30 p-2">
+                                <div class="text-[var(--muted)]">OI 15m</div>
+                                <div>${renderPct(event.open_interest_change_15m)}</div>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 uppercase">
+                            <div class="border border-[var(--border)] bg-black/30 p-2">
+                                <div class="text-[var(--muted)]">${pullbackLabel} 3%</div>
+                                <div class="metric-value">${escapeHtml(stats.prob_pullback_or_bounce_3pct ?? 'N/A')}%</div>
+                            </div>
+                            <div class="border border-[var(--border)] bg-black/30 p-2">
+                                <div class="text-[var(--muted)]">${pullbackLabel} 5%</div>
+                                <div class="metric-value">${escapeHtml(stats.prob_pullback_or_bounce_5pct ?? 'N/A')}%</div>
+                            </div>
+                            <div class="border border-[var(--border)] bg-black/30 p-2">
+                                <div class="text-[var(--muted)]">Avg 30m</div>
+                                <div>${renderPct(stats.avg_return_30m)}</div>
+                            </div>
+                            <div class="border border-[var(--border)] bg-black/30 p-2">
+                                <div class="text-[var(--muted)]">Avg 60m</div>
+                                <div>${renderPct(stats.avg_return_60m)}</div>
+                            </div>
+                        </div>
+                    </div>
+                </details>
+            `;
+        }
+
+        function renderLiquidationAlertContent(alert) {
+            const status = String(alert.status || '').toUpperCase();
+            const isBullish = status === 'BULLISH';
+            const accent = isBullish ? 'var(--success)' : 'var(--error)';
+            const reason = Array.isArray(alert.reasoning) && alert.reasoning.length ? alert.reasoning[0] : 'Liquidation pressure';
+            return `
+                <div class="mb-3 flex items-start justify-between gap-3 border-b border-[var(--border)] pb-3">
+                    <div class="min-w-0">
+                        <div class="mb-2 inline-flex border px-2 py-1 text-[10px] font-bold uppercase" style="border-color: ${accent}; color: ${accent};">LIQUIDATIONS</div>
+                        <h2 class="truncate-soft text-base font-bold text-white">${escapeHtml(alert.symbol)}</h2>
+                        <p class="mt-1 text-[10px] uppercase text-[var(--muted)]">${new Date(toNumber(alert.timestamp)).toLocaleString()}</p>
+                    </div>
+                    <div class="border bg-black/40 px-3 py-2 text-right" style="border-color: ${accent};">
+                        <div class="text-[10px] text-[var(--muted)]">${escapeHtml(status)}</div>
+                        <div class="text-lg font-bold" style="color: ${accent};">${formatOutcomePct(alert.price_change_5m_pct)}</div>
+                    </div>
+                </div>
+                <div class="mb-3 grid grid-cols-3 gap-2 text-[10px] uppercase">
+                    <div class="quiet-box p-2">
+                        <div class="text-[var(--muted)]">Shorts</div>
+                        <div class="metric-value">${formatUsd(alert.short_liq_usd)}</div>
+                    </div>
+                    <div class="quiet-box p-2">
+                        <div class="text-[var(--muted)]">Longs</div>
+                        <div class="metric-value">${formatUsd(alert.long_liq_usd)}</div>
+                    </div>
+                    <div class="quiet-box p-2">
+                        <div class="text-[var(--muted)]">Ratio</div>
+                        <div class="metric-value">${escapeHtml(alert.imbalance_ratio)}x</div>
+                    </div>
+                </div>
+                <div class="mb-3 quiet-box p-3 text-xs">
+                    <span class="text-[var(--muted)]">Price:</span>
+                    <span class="metric-value">${formatPrice(alert.price)}</span>
+                    <span class="ml-2 text-[var(--muted)]">Total:</span>
+                    <span class="metric-value">${formatUsd(alert.total_liq_usd)}</span>
+                </div>
+                <div class="mb-3 text-xs text-[var(--muted)]">${escapeHtml(reason)}</div>
+                <button class="neo-btn w-full px-4 py-3 text-xs font-bold" onclick="openChart('${escapeHtml(alert.symbol)}')">trading<b>view</b></button>
+            `;
+        }
+
+        function upsertLiquidationAlert(alert) {
+            if (!alert || !alert.symbol || !alert.status) return;
+            const key = `liquidation-${alert.symbol}-${alert.status}`;
+            let card = liquidationAlertCards[key];
+            if (!card) {
+                card = document.createElement('div');
+                card.className = 'alert-card liquidation-card glass-panel border-l-2 p-4';
+                card.id = key;
+                liquidationAlertCards[key] = card;
+                liquidationAlertsGrid.prepend(card);
+            }
+            card.style.borderLeftColor = alert.status === 'BULLISH' ? 'var(--success)' : 'var(--error)';
+            card.innerHTML = renderLiquidationAlertContent(alert);
+            liquidationAlertsSection.classList.remove('hidden');
+            while (liquidationAlertsGrid.children.length > maxLiquidationAlertCards) {
+                const oldest = liquidationAlertsGrid.lastElementChild;
+                if (!oldest) break;
+                delete liquidationAlertCards[oldest.id];
+                oldest.remove();
+            }
+            updateCounts();
+        }
+
+        function upsertStatEvent(event) {
+            if (!event || !event.id) return;
+            const key = `stat-event-${event.id}`;
+            let card = statEventCards[key];
+            if (!card) {
+                card = document.createElement('div');
+                card.className = 'alert-card stat-card glass-panel border-l-2 border-l-[var(--accent)] p-4';
+                card.id = key;
+                statEventCards[key] = card;
+                statEventsGrid.prepend(card);
+            }
+            card.innerHTML = renderStatEventContent(event);
+            while (statEventsGrid.children.length > 12) {
+                const oldest = statEventsGrid.lastElementChild;
+                if (!oldest) break;
+                delete statEventCards[oldest.id];
+                oldest.remove();
+            }
+            updateCounts();
+        }
+
+        async function hydrateStatEvents() {
+            try {
+                const response = await fetch('/api/events/recent?limit=12');
+                if (!response.ok) return;
+                const payload = await response.json();
+                const events = Array.isArray(payload.events) ? payload.events : [];
+                events.reverse().forEach(upsertStatEvent);
+            } catch (error) {
+                console.error('Statistical events unavailable:', error);
+            }
+        }
+
+        hydrateStatEvents();
+        setInterval(hydrateStatEvents, 15000);
+
+        function signalClass(signal) {
+            if (signal === 'BUY') return 'text-[var(--success)]';
+            if (signal === 'SELL') return 'text-[var(--error)]';
+            return 'text-[var(--muted)]';
+        }
+
+        function renderLiquidationAiRow(event) {
+            const decision = event.decision || {};
+            const signal = event.signal || decision.signal || 'WATCH';
+            const confidence = event.confidence || decision.confidence || 'LOW';
+            const continuation = event.continuation_probability ?? 'N/A';
+            const meanReversion = event.mean_reversion_probability ?? 'N/A';
+            const sampleSize = event.sample_size ?? 0;
+            return `
+                <tr>
+                    <td class="px-2 py-2 text-[var(--muted)]">${formatTime(event.timestamp_ms)}</td>
+                    <td class="px-2 py-2 font-bold text-white">${escapeHtml(event.symbol)}</td>
+                    <td class="px-2 py-2">${escapeHtml(event.direction || 'N/A')}</td>
+                    <td class="px-2 py-2">${formatUsd(event.total_liq_usd_5m || 0)}</td>
+                    <td class="px-2 py-2">${escapeHtml(continuation)}${continuation === 'N/A' ? '' : '%'}</td>
+                    <td class="px-2 py-2">${escapeHtml(meanReversion)}${meanReversion === 'N/A' ? '' : '%'}</td>
+                    <td class="px-2 py-2 font-bold ${signalClass(signal)}">${escapeHtml(signal)}</td>
+                    <td class="px-2 py-2">${escapeHtml(confidence)}</td>
+                    <td class="px-2 py-2">${escapeHtml(sampleSize)}</td>
+                </tr>
+            `;
+        }
+
+        async function hydrateLiquidationAiEvents() {
+            if (!liquidationAiBody) return;
+            try {
+                const response = await fetch('/api/liquidation-events/recent?limit=20');
+                if (!response.ok) return;
+                const payload = await response.json();
+                const events = Array.isArray(payload.events) ? payload.events : [];
+                liquidationAiBody.innerHTML = events.map(renderLiquidationAiRow).join('');
+                if (liquidationAiCount) liquidationAiCount.textContent = `${events.length} events`;
+            } catch (error) {
+                console.error('Liquidation AI events unavailable:', error);
+            }
+        }
+
+        hydrateLiquidationAiEvents();
+        setInterval(hydrateLiquidationAiEvents, 20000);
+
+        function renderCardContent(data) {
+            if (isSuperAlert(data)) {
+                return renderSuperAlertContent(data);
+            }
+
+            const { symbol, score, price, timestamp } = data;
+            const reasoning = Array.isArray(data.reasoning) ? data.reasoning : [];
+            const intel = data.intelligence || {};
+            const market = intel.market_context || {};
+            const structure = intel.structure || {};
+            const scoreColor = scoreClass(score);
+            const tier = intel.tier || 'N/A';
+            const signalStatus = intel.signal_status || 'RAW';
+            const riskLevel = intel.risk_level || 'N/A';
+            const trapProbability = intel.trap_probability ?? 'N/A';
+            return `
+                <div class="mb-3 flex items-start justify-between gap-3 border-b border-[var(--border)] pb-3">
+                    <div class="min-w-0">
+                        <h2 class="truncate-soft text-base font-bold text-white">${escapeHtml(symbol)}</h2>
+                        <p class="mt-1 text-[10px] uppercase text-[var(--muted)]">Updated: ${new Date(timestamp).toLocaleString()}</p>
+                    </div>
+                    <div class="quiet-box px-3 py-2 text-right">
+                        <div class="text-[10px] text-[var(--muted)]">SCORE</div>
+                        <div class="text-lg font-bold ${scoreColor.split(' ')[1]}">${escapeHtml(score)}</div>
+                    </div>
+                </div>
+                <div class="mb-3 flex flex-wrap gap-2">
+                    ${reasoning.length ? reasoning.map(r => `<span class="neo-chip px-2 py-1 text-[10px]">${escapeHtml(r)}</span>`).join('') : '<span class="neo-chip px-2 py-1 text-[10px]">NO_TAGS</span>'}
+                </div>
+                <div class="mb-3 grid grid-cols-4 gap-2 text-[10px] uppercase">
+                    <div class="quiet-box p-2">
+                        <div class="text-[var(--muted)]">Tier</div>
+                        <div class="font-bold ${tierClass(tier)}">${escapeHtml(tier)}</div>
+                    </div>
+                    <div class="quiet-box p-2">
+                        <div class="text-[var(--muted)]">Status</div>
+                        <div class="metric-value truncate-soft">${escapeHtml(signalStatus)}</div>
+                    </div>
+                    <div class="quiet-box p-2">
+                        <div class="text-[var(--muted)]">Risk</div>
+                        <div class="metric-value">${escapeHtml(riskLevel)}</div>
+                    </div>
+                    <div class="quiet-box p-2">
+                        <div class="text-[var(--muted)]">Trap</div>
+                        <div class="metric-value">${escapeHtml(trapProbability)}</div>
+                    </div>
+                </div>
+                <details class="card-details mb-3 quiet-box p-3 text-[10px]">
+                    <summary class="flex items-center justify-between uppercase text-[var(--muted)]">
+                        <span>Context</span>
+                        <span>+</span>
+                    </summary>
+                    <div class="mt-3 space-y-1">
+                        <div><span class="text-[var(--muted)]">MARKET:</span> <span class="metric-value">${escapeHtml(market.state || 'N/A')}</span></div>
+                        <div><span class="text-[var(--muted)]">STRUCTURE:</span> <span class="metric-value">${escapeHtml(structure.breakout_status || 'N/A')}</span></div>
+                        <div class="text-[var(--muted)]">${escapeHtml(intel.explanation || '')}</div>
+                    </div>
+                </details>
+                <div class="mb-3 quiet-box p-3 text-xs">
+                    <span class="text-[var(--muted)]">Price:</span>
+                    <span class="metric-value">${formatPrice(price)}</span>
+                </div>
+                <button class="neo-btn w-full px-4 py-3 text-xs font-bold" onclick="openChart('${escapeHtml(symbol)}')">trading<b>view</b></button>
+            `;
+        }
+
+        function renderSuperAlertContent(data) {
+            const { symbol, price, timestamp } = data;
+            const direction = String(data.direction || '').toUpperCase();
+            const isUp = direction === 'UP';
+            const accent = isUp ? 'var(--success)' : 'var(--error)';
+            const reasoning = Array.isArray(data.reasoning) ? data.reasoning : [];
+            return `
+                <div class="mb-3 flex items-start justify-between gap-3 border-b border-[var(--border)] pb-3">
+                    <div class="min-w-0">
+                        <div class="mb-2 inline-flex border px-2 py-1 text-[10px] font-bold uppercase" style="border-color: ${accent}; color: ${accent};">SUPER ALERT</div>
+                        <h2 class="truncate-soft text-base font-bold text-white">${escapeHtml(symbol)}</h2>
+                        <p class="mt-1 text-[10px] uppercase text-[var(--muted)]">Updated: ${new Date(timestamp).toLocaleString()}</p>
+                    </div>
+                    <div class="border bg-black/40 px-3 py-2 text-right" style="border-color: ${accent};">
+                        <div class="text-[10px] text-[var(--muted)]">${escapeHtml(direction)}</div>
+                        <div class="text-lg font-bold" style="color: ${accent};">${escapeHtml(data.change_pct)}%</div>
+                    </div>
+                </div>
+                <div class="mb-3 grid grid-cols-3 gap-2 text-[10px] uppercase">
+                    <div class="border border-[var(--border)] bg-black/30 p-2">
+                        <div class="text-[var(--muted)]">Window</div>
+                        <div class="metric-value">${escapeHtml(data.window_minutes)}m</div>
+                    </div>
+                    <div class="border border-[var(--border)] bg-black/30 p-2">
+                        <div class="text-[var(--muted)]">Price</div>
+                        <div class="metric-value">${formatPrice(price)}</div>
+                    </div>
+                    <div class="border border-[var(--border)] bg-black/30 p-2">
+                        <div class="text-[var(--muted)]">Ref</div>
+                        <div class="metric-value">${formatPrice(data.reference_price)}</div>
+                    </div>
+                </div>
+                <div class="mb-3 flex flex-wrap gap-2">
+                    ${reasoning.length ? reasoning.map(r => `<span class="neo-chip px-2 py-1 text-[10px]">${escapeHtml(r)}</span>`).join('') : '<span class="neo-chip px-2 py-1 text-[10px]">PRICE_MOVE</span>'}
+                </div>
+                <button class="neo-btn w-full px-4 py-3 text-xs font-bold" onclick="openChart('${escapeHtml(symbol)}')">trading<b>view</b></button>
+            `;
+        }
+
+        function createCard(data) {
+            const { symbol } = data;
+            const card = document.createElement('div');
+            card.className = 'alert-card signal-card glass-panel border-l border-l-[rgba(137,164,166,0.28)] p-4';
+            card.id = `card-${symbol}`;
+            card.dataset.score = String(toNumber(data.score));
+            card.innerHTML = renderCardContent(data);
+
+            insertSignalCard(card);
+            alertCards[symbol] = card;
+            trimSignalCards();
+            updateCounts();
+        }
+
+        function insertSignalCard(card) {
+            const score = toNumber(card.dataset.score);
+            const cards = Array.from(alertsGrid.children);
+            const before = cards.find(existing => score > toNumber(existing.dataset.score));
+            if (before) {
+                alertsGrid.insertBefore(card, before);
+            } else {
+                alertsGrid.appendChild(card);
+            }
+        }
+
+        function trimSignalCards() {
+            if (alertsGrid.children.length >= maxAlertCards) {
+                while (alertsGrid.children.length > maxAlertCards) {
+                    const weakest = alertsGrid.lastElementChild;
+                    if (!weakest) break;
+                    const weakestSymbol = weakest.id.replace('card-', '');
+                    delete alertCards[weakestSymbol];
+                    weakest.remove();
+                }
+            }
+        }
+
+        function updateCard(symbol, data) {
+            const card = alertCards[symbol];
+            card.dataset.score = String(toNumber(data.score));
+            card.innerHTML = renderCardContent(data);
+            card.remove();
+            insertSignalCard(card);
+            trimSignalCards();
+            updateCounts();
+        }
+
+        function upsertHighAlert(data) {
+            const { symbol } = data;
+            const key = superAlertKey(data);
+            seenHighAlertKeys.add(key);
+            highAlertsSection.classList.remove('hidden');
+
+            if (highAlertCards[symbol]) {
+                highAlertCards[symbol].innerHTML = renderCardContent(data);
+                highAlertsGrid.prepend(highAlertCards[symbol]);
+                updateCounts();
+                return;
+            }
+
+            const card = document.createElement('div');
+            card.className = 'alert-card super-card glass-panel border-l-2 border-l-[var(--warning)] p-4';
+            card.id = `high-card-${symbol}`;
+            card.innerHTML = renderCardContent(data);
+
+            if (highAlertsGrid.children.length >= maxHighAlertCards) {
+                const oldest = highAlertsGrid.lastElementChild;
+                if (oldest) {
+                    const oldestSymbol = oldest.id.replace('high-card-', '');
+                    delete highAlertCards[oldestSymbol];
+                    oldest.remove();
+                }
+            }
+
+            highAlertsGrid.prepend(card);
+            highAlertCards[symbol] = card;
+            updateCounts();
+        }
+
+        async function pollNewHighAlerts() {
+            try {
+                const response = await fetch(`/api/recent-telegram-alerts?limit=${maxHighAlertCards}&since=${dashboardStartedAtMs}`);
+                if (!response.ok) return;
+                const payload = await response.json();
+                const alerts = Array.isArray(payload.alerts) ? payload.alerts : [];
+                alerts.reverse().forEach(alert => {
+                    const timestamp = toNumber(alert.timestamp);
+                    const key = superAlertKey(alert);
+                    if (timestamp >= dashboardStartedAtMs && !seenHighAlertKeys.has(key)) {
+                        processSuperAlert(alert, { allowSound: true });
+                    }
+                });
+            } catch (error) {
+                console.error('High alerts polling unavailable:', error);
+            }
+        }
+
+        setInterval(pollNewHighAlerts, 10000);
+
+        function showDetails(symbol, data) {
+            document.getElementById('modal-symbol').textContent = symbol;
+            const debug = data.debug;
+            if (debug && debug.raw_values) {
+                const raw = debug.raw_values;
+                // Calculate contributions (assuming equal weights)
+                const zScore = raw.z_score ? Math.min(Math.abs(raw.z_score) * 25, 25) : 0;
+                const squeeze = raw.squeeze ? 25 : 0;
+                const absorption = raw.absorption === 'Bullish' ? 25 : 0;
+                const rs = raw.relative_strength ? Math.min((raw.relative_strength + 1) * 12.5, 25) : 0;
+
+                document.getElementById('z-score-bar').style.width = `${zScore}%`;
+                document.getElementById('squeeze-bar').style.width = `${squeeze}%`;
+                document.getElementById('absorption-bar').style.width = `${absorption}%`;
+                document.getElementById('rs-bar').style.width = `${rs}%`;
+            }
+            document.getElementById('details-modal').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('details-modal').classList.add('hidden');
+        }
+
+        function openChart(symbol) {
+            // Assume BYBIT exchange on TradingView
+            const url = `https://www.tradingview.com/chart/?symbol=BYBIT:${symbol}`;
+            window.open(url, '_blank');
+        }
+
+        function openVisualCheck(symbol) {
+            const url = `/visual-check?symbol=${encodeURIComponent(symbol)}`;
+            window.open(url, '_blank');
+        }
+
+        ws.onopen = function() {
+            console.log('Connected to WebSocket');
+        };
+
+        function updateStatusBar(data) {
+            const renderNow = performance.now();
+            if (renderNow - lastStatusRender < 900) return;
+            lastStatusRender = renderNow;
+
+            const now = Date.now() / 1000;
+            const heartbeats = data.heartbeats;
+            const metrics = data.metrics;
+            const prices = data.prices || {};
+
+            // Update status dots
+            const streamerTs = heartbeats['Streamer'];
+            const streamerEl = document.getElementById('status-streamer');
+            streamerEl.className = streamerTs && now - streamerTs < heartbeatHealthySeconds ? 'status-dot text-[var(--success)]' : 'status-dot text-[var(--error)]';
+
+            const engineTs = heartbeats['Engine'];
+            const engineEl = document.getElementById('status-engine');
+            engineEl.className = engineTs && now - engineTs < heartbeatHealthySeconds ? 'status-dot text-[var(--success)]' : 'status-dot text-[var(--error)]';
+
+            const redisEl = document.getElementById('status-redis');
+            redisEl.className = data.redis_status === 'alive' ? 'status-dot text-[var(--success)]' : 'status-dot text-[var(--error)]';
+
+            // Update metrics
+            document.getElementById('msgs-sec').textContent = metrics['msgs_per_sec'] || '0';
+            document.getElementById('loop-latency').textContent = toNumber(metrics['loop_latency_ms']).toFixed(2);
+            document.getElementById('uptime').textContent = Math.floor(toNumber(data.uptime));
+            document.getElementById('last-update').textContent = new Date(toNumber(data.last_update) * 1000).toLocaleTimeString();
+
+            // Update prices
+            updatePrices(prices);
+        }
+
+        function updatePrices(prices) {
+            const pricesList = document.getElementById('prices-list');
+            if (!pricesList) return;
+            Object.entries(prices).forEach(([symbol, price]) => {
+                const formatted = formatPrice(price);
+                if (!priceCells[symbol]) {
+                    const div = document.createElement('div');
+                    div.className = 'price-cell border border-[var(--border)] bg-black/30 p-3';
+                    div.innerHTML = `
+                        <div class="truncate-soft text-[10px] font-bold uppercase text-white">${symbol.replace('USDT', '')}</div>
+                        <div class="metric-value mt-1 text-sm" data-price="${symbol}">${formatted}</div>
+                    `;
+                    pricesList.appendChild(div);
+                    priceCells[symbol] = div.querySelector(`[data-price="${symbol}"]`);
+                } else if (priceCells[symbol].textContent !== formatted) {
+                    priceCells[symbol].textContent = formatted;
+                }
+            });
+        }
+
+        ws.onclose = function() {
+            console.log('WebSocket closed');
+        };
+
+        ws.onerror = function(error) {
+            console.error('WebSocket error:', error);
+            if (bootProgressLabel) bootProgressLabel.textContent = 'connection error';
+        };
+    </script>
+</body>
+</html>

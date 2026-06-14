@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bybit Scanner Simple View</title>
+    <style>
+        :root {
+            --bg: #0b0d10;
+            --panel: #14181d;
+            --panel-soft: #101419;
+            --line: #25303a;
+            --text: #eef3f7;
+            --muted: #8c99a5;
+            --buy: #25d481;
+            --sell: #ff5b63;
+            --watch: #e7b84a;
+            --blue: #4cb3ff;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: Arial, Helvetica, sans-serif;
+        }
+
+        main {
+            width: min(1180px, calc(100% - 24px));
+            margin: 0 auto;
+            padding: 18px 0 34px;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 14px;
+            margin-bottom: 16px;
+        }
+
+        h1, h2, h3, p { margin: 0; }
+
+        h1 {
+            font-size: 22px;
+            line-height: 1.2;
+            letter-spacing: 0;
+        }
+
+        h2 {
+            font-size: 16px;
+            margin-bottom: 10px;
+        }
+
+        h3 {
+            font-size: 15px;
+            margin-bottom: 8px;
+        }
+
+        a {
+            color: inherit;
+            text-decoration: none;
+        }
+
+        .muted { color: var(--muted); }
+
+        .top-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            justify-content: flex-end;
+        }
+
+        .button {
+            border: 1px solid var(--line);
+            background: #111820;
+            color: var(--text);
+            padding: 9px 12px;
+            border-radius: 8px;
+            font-size: 13px;
+            cursor: pointer;
+        }
+
+        .button:hover { border-color: var(--blue); }
+
+        .grid {
+            display: grid;
+            gap: 12px;
+        }
+
+        .summary-grid {
+            grid-template-columns: 1.15fr 0.85fr;
+        }
+
+        .cards-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .panel {
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 14px;
+        }
+
+        .summary-panel {
+            min-height: 168px;
+        }
+
+        .status-line {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 12px;
+        }
+
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            border: 1px solid var(--line);
+            background: var(--panel-soft);
+            border-radius: 999px;
+            padding: 6px 9px;
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--muted);
+        }
+
+        .dot.ok { background: var(--buy); }
+        .dot.warn { background: var(--watch); }
+        .dot.fail { background: var(--sell); }
+
+        .decision {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            gap: 12px;
+            align-items: center;
+            margin: 14px 0;
+        }
+
+        .signal {
+            min-width: 96px;
+            border-radius: 8px;
+            padding: 12px;
+            text-align: center;
+            font-size: 19px;
+            font-weight: 700;
+            background: #20242a;
+            border: 1px solid var(--line);
+        }
+
+        .signal.buy { color: var(--buy); border-color: rgba(37, 212, 129, 0.55); }
+        .signal.sell { color: var(--sell); border-color: rgba(255, 91, 99, 0.55); }
+        .signal.watch { color: var(--watch); border-color: rgba(231, 184, 74, 0.55); }
+
+        .reason {
+            color: var(--muted);
+            line-height: 1.45;
+            font-size: 14px;
+        }
+
+        .list {
+            display: grid;
+            gap: 8px;
+        }
+
+        .row {
+            display: grid;
+            grid-template-columns: 110px 72px 84px 1fr;
+            gap: 10px;
+            align-items: center;
+            padding: 10px;
+            background: var(--panel-soft);
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            min-height: 52px;
+        }
+
+        .row.compact {
+            grid-template-columns: 110px 1fr auto;
+        }
+
+        .symbol {
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .badge {
+            display: inline-flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 999px;
+            padding: 5px 8px;
+            font-size: 12px;
+            font-weight: 700;
+            border: 1px solid var(--line);
+        }
+
+        .badge.buy { color: var(--buy); border-color: rgba(37, 212, 129, 0.45); }
+        .badge.sell { color: var(--sell); border-color: rgba(255, 91, 99, 0.45); }
+        .badge.watch { color: var(--watch); border-color: rgba(231, 184, 74, 0.45); }
+
+        .metric {
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        .metric strong {
+            color: var(--text);
+            font-weight: 700;
+        }
+
+        details {
+            margin-top: 10px;
+            border-top: 1px solid var(--line);
+            padding-top: 10px;
+        }
+
+        summary {
+            cursor: pointer;
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        pre {
+            overflow: auto;
+            max-height: 260px;
+            background: #090c10;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 10px;
+            color: #c6d0d8;
+            font-size: 12px;
+        }
+
+        .section {
+            margin-top: 12px;
+        }
+
+        .empty {
+            color: var(--muted);
+            background: var(--panel-soft);
+            border: 1px dashed var(--line);
+            border-radius: 8px;
+            padding: 12px;
+            font-size: 14px;
+        }
+
+        .footer {
+            margin-top: 14px;
+            color: var(--muted);
+            font-size: 12px;
+            line-height: 1.45;
+        }
+
+        @media (max-width: 900px) {
+            header { align-items: flex-start; flex-direction: column; }
+            .top-actions { justify-content: flex-start; }
+            .summary-grid, .cards-grid { grid-template-columns: 1fr; }
+            .row, .row.compact { grid-template-columns: 1fr; }
+            .decision { grid-template-columns: 1fr; }
+            .signal { width: 100%; }
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <header>
+            <div>
+                <h1>Простой обзор рынка</h1>
+                <p class="muted">Короткий экран: что важно сейчас, где риск, куда смотреть.</p>
+            </div>
+            <div class="top-actions">
+                <button class="button" id="refresh-btn">Обновить</button>
+                <a class="button" href="/">Pro View</a>
+                <a class="button" href="/health-report" target="_blank" rel="noopener">Health</a>
+            </div>
+        </header>
+
+        <section class="grid summary-grid">
+            <div class="panel summary-panel">
+                <h2>Что сейчас делать</h2>
+                <div class="decision">
+                    <div id="market-signal" class="signal watch">WATCH</div>
+                    <div>
+                        <p id="market-reason" class="reason">Загружаю рыночный контекст.</p>
+                        <div class="status-line" id="market-tags"></div>
+                    </div>
+                </div>
+                <div class="footer">
+                    BUY/SELL показывается только когда есть несколько подтверждений. Если данные спорные или истории мало, экран показывает WATCH.
+                </div>
+            </div>
+
+            <div class="panel summary-panel">
+                <h2>Состояние системы</h2>
+                <div class="status-line" id="health-pills"></div>
+                <details>
+                    <summary>Технические детали</summary>
+                    <pre id="health-raw">loading</pre>
+                </details>
+            </div>
+        </section>
+
+        <section class="section panel">
+            <h2>Монеты для внимания</h2>
+            <div id="top-symbols" class="list">
+                <div class="empty">Загружаю последние сигналы.</div>
+            </div>
+        </section>
+
+        <section class="section grid cards-grid">
+            <div class="panel">
+                <h2>AI по ликвидациям</h2>
+                <div id="liquidation-ai-list" class="list">
+                    <div class="empty">Пока нет статистических liquidation-событий.</div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2>Сильные движения</h2>
+                <div id="super-list" class="list">
+                    <div class="empty">Пока нет сильных движений.</div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2>Исторические паттерны</h2>
+                <div id="stat-list" class="list">
+                    <div class="empty">Пока нет свежих статистических событий.</div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        const state = {
+            alerts: [],
+            statEvents: [],
+            liquidationEvents: [],
+            health: null,
+        };
+
+        const $ = (id) => document.getElementById(id);
+
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;',
+            }[char]));
+        }
+
+        function toNumber(value, fallback = 0) {
+            const number = Number(value);
+            return Number.isFinite(number) ? number : fallback;
+        }
+
+        function formatUsd(value) {
+            const number = toNumber(value);
+            if (number >= 1_000_000) return `$${(number / 1_000_000).toFixed(2)}M`;
+            if (number >= 1_000) return `$${(number / 1_000).toFixed(1)}K`;
+            return `$${number.toFixed(0)}`;
+        }
+
+        function formatPct(value) {
+            const number = Number(value);
+            if (!Number.isFinite(number)) return 'n/a';
+            const sign = number > 0 ? '+' : '';
+            return `${sign}${number.toFixed(2)}%`;
+        }
+
+        function signalClass(signal) {
+            const normalized = String(signal || 'WATCH').toLowerCase();
+            if (normalized === 'buy') return 'buy';
+            if (normalized === 'sell') return 'sell';
+            return 'watch';
+        }
+
+        function deriveAlertSignal(alert) {
+            if (alert.type === 'liquidation_alert') {
+                return alert.status === 'BULLISH' ? 'BUY' : 'SELL';
+            }
+            if (alert.type === 'super_alert') {
+                return String(alert.direction || '').toUpperCase() === 'UP' ? 'BUY' : 'SELL';
+            }
+            const score = toNumber(alert.score);
+            return score >= 20 ? 'WATCH' : 'WATCH';
+        }
+
+        function readableReason(alert) {
+            if (alert.type === 'liquidation_alert') {
+                const side = alert.status === 'BULLISH' ? 'short liquidations dominate' : 'long liquidations dominate';
+                return `Ликвидации: ${side}, сумма ${formatUsd(alert.total_liq_usd)}.`;
+            }
+            if (alert.type === 'super_alert') {
+                return `Резкое движение ${formatPct(alert.change_pct)} за ${alert.window_minutes || '?'} мин.`;
+            }
+            const reasoning = Array.isArray(alert.reasoning) ? alert.reasoning.slice(0, 2).join(', ') : 'обычный сигнал сканера';
+            return `${reasoning}. Score ${alert.score ?? 'n/a'}.`;
+        }
+
+        function uniqueTopAlerts(alerts) {
+            const bySymbol = new Map();
+            for (const alert of alerts) {
+                if (!alert.symbol) continue;
+                const current = bySymbol.get(alert.symbol);
+                const score = Math.max(toNumber(alert.score), Math.abs(toNumber(alert.change_pct)) * 3, toNumber(alert.total_liq_usd) / 10000);
+                if (!current || score > current.rank) {
+                    bySymbol.set(alert.symbol, { alert, rank: score });
+                }
+            }
+            return [...bySymbol.values()]
+                .sort((a, b) => b.rank - a.rank)
+                .slice(0, 8)
+                .map(item => item.alert);
+        }
+
+        function computeMarketDecision() {
+            const liqBuy = state.liquidationEvents.filter(e => e.signal === 'BUY').length;
+            const liqSell = state.liquidationEvents.filter(e => e.signal === 'SELL').length;
+            const superUp = state.alerts.filter(a => a.type === 'super_alert' && String(a.direction).toUpperCase() === 'UP').length;
+            const superDown = state.alerts.filter(a => a.type === 'super_alert' && String(a.direction).toUpperCase() === 'DOWN').length;
+            const okHealth = state.health?.overall_status === 'OK';
+            const activeAlerts = state.alerts.length;
+
+            let signal = 'WATCH';
+            let reason = 'Нет достаточного совпадения факторов для BUY или SELL. Лучше наблюдать.';
+            const tags = [];
+
+            if (!okHealth) {
+                tags.push('данные ограничены');
+                reason = 'Система не полностью здорова, поэтому торговый вывод лучше не усиливать.';
+            }
+
+            if (liqBuy > liqSell && superUp >= superDown && liqBuy > 0) {
+                signal = 'BUY';
+                reason = 'Есть BUY-смещение по liquidation AI и рынок не показывает противоположного сильного давления.';
+            } else if (liqSell > liqBuy && superDown >= superUp && liqSell > 0) {
+                signal = 'SELL';
+                reason = 'Есть SELL-смещение по liquidation AI и рынок не показывает противоположного сильного давления.';
+            } else if (activeAlerts > 20) {
+                reason = 'Рынок активный, но сигналы разнонаправленные. Нужна фильтрация по конкретной монете.';
+            }
+
+            tags.push(`${activeAlerts} сигналов`);
+            tags.push(`${state.liquidationEvents.length} liq AI`);
+            tags.push(state.health?.overall_status || 'health ?');
+            return { signal, reason, tags };
+        }
+
+        function renderMarketSummary() {
+            const decision = computeMarketDecision();
+            const signalEl = $('market-signal');
+            signalEl.textContent = decision.signal;
+            signalEl.className = `signal ${signalClass(decision.signal)}`;
+            $('market-reason').textContent = decision.reason;
+            $('market-tags').innerHTML = decision.tags.map(tag => `<span class="pill">${escapeHtml(tag)}</span>`).join('');
+        }
+
+        function renderHealth() {
+            const health = state.health;
+            if (!health) return;
+            const checks = health.checks || {};
+            const pill = (name, status) => {
+                const normalized = String(status || 'WARN').toLowerCase();
+                const dotClass = normalized === 'ok' ? 'ok' : normalized === 'fail' ? 'fail' : 'warn';
+                return `<span class="pill"><span class="dot ${dotClass}"></span>${escapeHtml(name)}: ${escapeHtml(status || 'N/A')}</span>`;
+            };
+            $('health-pills').innerHTML = [
+                pill('Overall', health.overall_status),
+                pill('Streamer', checks.streamer?.status),
+                pill('Engine', checks.engine?.status),
+                pill('Redis', health.redis?.status),
+                `<span class="pill">Msgs/s: ${escapeHtml(health.metrics?.msgs_per_sec || 0)}</span>`,
+            ].join('');
+            $('health-raw').textContent = JSON.stringify(health, null, 2);
+        }
+
+        function renderTopSymbols() {
+            const top = uniqueTopAlerts(state.alerts);
+            if (!top.length) {
+                $('top-symbols').innerHTML = '<div class="empty">Пока нет свежих сигналов.</div>';
+                return;
+            }
+            $('top-symbols').innerHTML = top.map(alert => {
+                const signal = deriveAlertSignal(alert);
+                return `
+                    <div class="row">
+                        <div class="symbol">${escapeHtml(alert.symbol)}</div>
+                        <div><span class="badge ${signalClass(signal)}">${escapeHtml(signal)}</span></div>
+                        <div class="metric"><strong>${escapeHtml(alert.score ?? formatPct(alert.change_pct))}</strong></div>
+                        <div class="metric">${escapeHtml(readableReason(alert))}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderLiquidationAi() {
+            const events = state.liquidationEvents.slice(0, 5);
+            if (!events.length) {
+                $('liquidation-ai-list').innerHTML = '<div class="empty">Пока нет событий, прошедших AI-фильтр. Сырые ликвидации при этом могут собираться.</div>';
+                return;
+            }
+            $('liquidation-ai-list').innerHTML = events.map(event => {
+                const signal = event.signal || event.decision?.signal || 'WATCH';
+                const continuation = event.continuation_probability ?? 'n/a';
+                const reversion = event.mean_reversion_probability ?? 'n/a';
+                return `
+                    <div class="row compact">
+                        <div class="symbol">${escapeHtml(event.symbol)}</div>
+                        <div class="metric">Продолжение ${escapeHtml(continuation)}%, откат ${escapeHtml(reversion)}%, выборка ${escapeHtml(event.sample_size ?? 0)}</div>
+                        <div><span class="badge ${signalClass(signal)}">${escapeHtml(signal)}</span></div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderSuperAlerts() {
+            const events = state.alerts.filter(alert => alert.type === 'super_alert').slice(0, 5);
+            if (!events.length) {
+                $('super-list').innerHTML = '<div class="empty">Пока нет свежих super alerts.</div>';
+                return;
+            }
+            $('super-list').innerHTML = events.map(alert => {
+                const signal = deriveAlertSignal(alert);
+                return `
+                    <div class="row compact">
+                        <div class="symbol">${escapeHtml(alert.symbol)}</div>
+                        <div class="metric">${escapeHtml(readableReason(alert))}</div>
+                        <div><span class="badge ${signalClass(signal)}">${escapeHtml(signal)}</span></div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderStatEvents() {
+            const events = state.statEvents.slice(0, 5);
+            if (!events.length) {
+                $('stat-list').innerHTML = '<div class="empty">Пока нет свежих исторических паттернов.</div>';
+                return;
+            }
+            $('stat-list').innerHTML = events.map(event => {
+                const isUp = event.direction === 'UP_IMPULSE';
+                const label = isUp ? 'BUY?' : 'SELL?';
+                const stats = event.stats || {};
+                return `
+                    <div class="row compact">
+                        <div class="symbol">${escapeHtml(event.symbol)}</div>
+                        <div class="metric">${escapeHtml(event.direction)}. История: ${escapeHtml(stats.sample_size ?? 0)} похожих, bias ${escapeHtml(stats.bias || 'LOW_SAMPLE')}.</div>
+                        <div><span class="badge ${signalClass(isUp ? 'BUY' : 'SELL')}">${label}</span></div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderAll() {
+            renderHealth();
+            renderMarketSummary();
+            renderTopSymbols();
+            renderLiquidationAi();
+            renderSuperAlerts();
+            renderStatEvents();
+        }
+
+        async function fetchJson(url) {
+            const response = await fetch(url, { cache: 'no-store' });
+            if (!response.ok) throw new Error(`${url} ${response.status}`);
+            return response.json();
+        }
+
+        async function refresh() {
+            $('refresh-btn').disabled = true;
+            $('refresh-btn').textContent = 'Обновляю...';
+            try {
+                const [health, alerts, statEvents, liquidationEvents] = await Promise.all([
+                    fetchJson('/api/health-report'),
+                    fetchJson('/api/recent-alerts?limit=80'),
+                    fetchJson('/api/events/recent?limit=20'),
+                    fetchJson('/api/liquidation-events/recent?limit=20'),
+                ]);
+                state.health = health;
+                state.alerts = Array.isArray(alerts.alerts) ? alerts.alerts : [];
+                state.statEvents = Array.isArray(statEvents.events) ? statEvents.events : [];
+                state.liquidationEvents = Array.isArray(liquidationEvents.events) ? liquidationEvents.events : [];
+                renderAll();
+            } catch (error) {
+                $('market-reason').textContent = `Не удалось обновить данные: ${error.message}`;
+            } finally {
+                $('refresh-btn').disabled = false;
+                $('refresh-btn').textContent = 'Обновить';
+            }
+        }
+
+        $('refresh-btn').addEventListener('click', refresh);
+        refresh();
+        setInterval(refresh, 20000);
+    </script>
+</body>
+</html>
