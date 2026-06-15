@@ -14,6 +14,7 @@ class TestBybitDataStream(unittest.TestCase):
             self.streamer = BybitDataStream()
 
     async def async_test_subscribe(self):
+        self.streamer.monitor.set_metric = AsyncMock()
         with (
             patch("data_stream.websockets.connect") as mock_ws,
             patch("data_stream.asyncio.sleep", new_callable=AsyncMock),
@@ -25,6 +26,38 @@ class TestBybitDataStream(unittest.TestCase):
 
     def test_subscribe_topics(self):
         asyncio.run(self.async_test_subscribe())
+
+    async def async_test_subscribe_liquidation_filters_linear_symbols(self):
+        self.streamer.symbols = ["BTCUSDT", "ETHBTC", "XRPUSDC", "SOLUSDT"]
+        self.streamer.monitor.set_metric = AsyncMock()
+        self.streamer.fetch_linear_symbols = AsyncMock(
+            return_value={"BTCUSDT", "SOLUSDT"}
+        )
+        mock_websocket = AsyncMock()
+
+        with patch("data_stream.asyncio.sleep", new_callable=AsyncMock):
+            await self.streamer.subscribe_liquidation_topics(mock_websocket)
+
+        sent_payloads = [
+            call.args[0] for call in mock_websocket.send.await_args_list
+        ]
+        self.assertEqual(len(sent_payloads), 2)
+        self.assertIn('"allLiquidation.BTCUSDT"', sent_payloads[0])
+        self.assertIn('"allLiquidation.SOLUSDT"', sent_payloads[1])
+
+    def test_subscribe_liquidation_filters_linear_symbols(self):
+        asyncio.run(self.async_test_subscribe_liquidation_filters_linear_symbols())
+
+    async def async_test_liquidation_symbols_fallback_to_usdt(self):
+        self.streamer.symbols = ["BTCUSDT", "ETHBTC", "XRPUSDC", "SOLUSDT"]
+        self.streamer.fetch_linear_symbols = AsyncMock(return_value=set())
+
+        symbols = await self.streamer.get_liquidation_symbols()
+
+        self.assertEqual(symbols, ["BTCUSDT", "SOLUSDT"])
+
+    def test_liquidation_symbols_fallback_to_usdt(self):
+        asyncio.run(self.async_test_liquidation_symbols_fallback_to_usdt())
 
     async def async_test_process_liquidation(self):
         self.streamer.storage.record_liquidation = AsyncMock()
@@ -69,6 +102,36 @@ class TestBybitDataStream(unittest.TestCase):
         self.streamer.liquidation_burst_aggregator.mark_persisted.assert_called_once_with(
             burst, 42
         )
+
+    async def async_test_spot_subscription_error_sets_metric(self):
+        self.streamer.monitor.set_metric = AsyncMock()
+
+        await self.streamer.handle_message(
+            '{"success": false, "op": "subscribe", "ret_msg": "invalid topic"}'
+        )
+
+        self.assertEqual(self.streamer.subscription_error_count, 1)
+        self.streamer.monitor.set_metric.assert_awaited_once_with(
+            "subscription_errors", 1
+        )
+
+    def test_spot_subscription_error_sets_metric(self):
+        asyncio.run(self.async_test_spot_subscription_error_sets_metric())
+
+    async def async_test_liquidation_subscription_error_sets_metric(self):
+        self.streamer.monitor.set_metric = AsyncMock()
+
+        await self.streamer.handle_liquidation_message(
+            '{"success": false, "op": "subscribe", "ret_msg": "invalid topic"}'
+        )
+
+        self.assertEqual(self.streamer.liquidation_subscription_error_count, 1)
+        self.streamer.monitor.set_metric.assert_awaited_once_with(
+            "liquidation_subscription_errors", 1
+        )
+
+    def test_liquidation_subscription_error_sets_metric(self):
+        asyncio.run(self.async_test_liquidation_subscription_error_sets_metric())
 
 
 if __name__ == "__main__":

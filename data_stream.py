@@ -1,4 +1,5 @@
 import asyncio
+import aiohttp
 import websockets
 import json
 import time
@@ -17,6 +18,9 @@ from storage import RedisStorage
 from monitor import SystemMonitor
 
 
+BYBIT_LINEAR_INSTRUMENTS_URL = "https://api.bybit.com/v5/market/instruments-info"
+
+
 class BybitDataStream:
     def __init__(self):
         self.uri = "wss://stream.bybit.com/v5/public/spot"
@@ -31,9 +35,14 @@ class BybitDataStream:
         self.max_reconnect_delay = 60
         self.message_count = 0
         self.liquidation_message_count = 0
+        self.subscription_error_count = 0
+        self.liquidation_subscription_error_count = 0
+        self.liquidation_symbols = None
 
     async def subscribe_topics(self, websocket):
         """Subscribe per symbol so one invalid symbol does not reject unrelated topics."""
+        self.subscription_error_count = 0
+        await self.monitor.set_metric("subscription_errors", 0)
         subscribed_topics = 0
         for symbol in self.symbols:
             topics = [
@@ -53,8 +62,11 @@ class BybitDataStream:
 
     async def subscribe_liquidation_topics(self, websocket):
         """Subscribe to liquidation topics on the linear public stream."""
+        self.liquidation_subscription_error_count = 0
+        await self.monitor.set_metric("liquidation_subscription_errors", 0)
+        symbols = await self.get_liquidation_symbols()
         subscribed_topics = 0
-        for symbol in self.symbols:
+        for symbol in symbols:
             topic = f"allLiquidation.{symbol}"
             await websocket.send(json.dumps({"op": "subscribe", "args": [topic]}))
             subscribed_topics += 1
@@ -64,6 +76,67 @@ class BybitDataStream:
         logger.info(
             f"Total liquidation subscribe requested for {subscribed_topics} symbols"
         )
+
+    async def get_liquidation_symbols(self) -> List[str]:
+        if self.liquidation_symbols is not None:
+            return self.liquidation_symbols
+
+        linear_symbols = await self.fetch_linear_symbols()
+        if linear_symbols:
+            symbols = [symbol for symbol in self.symbols if symbol in linear_symbols]
+            skipped = sorted(set(self.symbols) - set(symbols))
+            if skipped:
+                logger.info(
+                    f"Skipping {len(skipped)} symbols without Bybit linear instrument: {', '.join(skipped)}"
+                )
+        else:
+            symbols = [symbol for symbol in self.symbols if symbol.endswith("USDT")]
+            logger.warning(
+                "Could not validate Bybit linear instruments; falling back to USDT symbols"
+            )
+
+        self.liquidation_symbols = symbols
+        return symbols
+
+    async def fetch_linear_symbols(self) -> set[str]:
+        symbols = set()
+        cursor = None
+        timeout = aiohttp.ClientTimeout(total=15)
+        try:
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                while True:
+                    params = {"category": "linear", "limit": "1000"}
+                    if cursor:
+                        params["cursor"] = cursor
+                    async with session.get(
+                        BYBIT_LINEAR_INSTRUMENTS_URL, params=params
+                    ) as response:
+                        if response.status != 200:
+                            logger.warning(
+                                f"Bybit linear instruments request failed: HTTP {response.status}"
+                            )
+                            return set()
+                        payload = await response.json()
+
+                    if payload.get("retCode") != 0:
+                        logger.warning(
+                            f"Bybit linear instruments request failed: {payload}"
+                        )
+                        return set()
+
+                    result = payload.get("result") or {}
+                    for instrument in result.get("list") or []:
+                        if instrument.get("status") == "Trading":
+                            symbol = instrument.get("symbol")
+                            if symbol:
+                                symbols.add(str(symbol).upper())
+
+                    cursor = result.get("nextPageCursor")
+                    if not cursor:
+                        return symbols
+        except Exception as e:
+            logger.warning(f"Failed to fetch Bybit linear instruments: {e}")
+            return set()
 
     async def process_ticker(self, topic: str, data: Dict[str, Any]):
         """Обработать данные тикера: извлечь lastPrice и обновить в storage"""
@@ -200,6 +273,10 @@ class BybitDataStream:
             topic = data.get("topic", "")
             payload = data.get("data", {})
             if data.get("success") is False:
+                self.subscription_error_count += 1
+                await self.monitor.set_metric(
+                    "subscription_errors", self.subscription_error_count
+                )
                 logger.error(f"Bybit subscription/control error: {data}")
                 return
             if data.get("op") == "subscribe":
@@ -231,6 +308,11 @@ class BybitDataStream:
             topic = data.get("topic", "")
             payload = data.get("data", {})
             if data.get("success") is False:
+                self.liquidation_subscription_error_count += 1
+                await self.monitor.set_metric(
+                    "liquidation_subscription_errors",
+                    self.liquidation_subscription_error_count,
+                )
                 logger.warning(f"Bybit liquidation subscription/control error: {data}")
                 return
             if data.get("op") == "subscribe":

@@ -1,6 +1,7 @@
+
 APP_CONTEXT.md ARCHITECTURE.md README.md 
 
-python -u main.py
+ .venv/bin/python -u main.py
 
 # Bybit Высокоскоростной Крипто Сканер (V3.0 Институциональный)
 
