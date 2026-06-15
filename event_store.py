@@ -122,8 +122,79 @@ LIQUIDATION_EVENT_FIELDS = (
     "price_move_bucket",
     "volume_bucket",
     "oi_bucket",
+    "exhaustion_score",
+    "exhaustion_state",
+    "exhaustion_reasons",
+    "relative_strength_value",
+    "relative_strength_state",
     "status",
     "created_at_ms",
+    "updated_at_ms",
+)
+
+LIQUIDATION_DECISION_FIELDS = (
+    "event_id",
+    "symbol",
+    "timestamp_ms",
+    "signal",
+    "mode",
+    "confidence",
+    "edge_score",
+    "entry_price",
+    "expected_window",
+    "sample_size",
+    "stats_mode",
+    "continuation_probability",
+    "mean_reversion_probability",
+    "median_return_60m",
+    "avg_max_adverse_60m",
+    "avg_max_favorable_60m",
+    "edge_ratio",
+    "expected_reward_risk",
+    "exhaustion_score",
+    "exhaustion_state",
+    "relative_strength_value",
+    "relative_strength_state",
+    "reason",
+    "risk_notes",
+    "status",
+    "created_at_ms",
+    "updated_at_ms",
+)
+
+LIQUIDATION_DECISION_OUTCOME_FIELDS = (
+    "decision_id",
+    "event_id",
+    "symbol",
+    "signal",
+    "window_minutes",
+    "entry_price",
+    "end_price",
+    "price_return_pct",
+    "return_pct",
+    "mfe_pct",
+    "mae_pct",
+    "outcome_type",
+    "completed_at_ms",
+    "created_at_ms",
+)
+
+LIQUIDATION_DECISION_STATS_FIELDS = (
+    "group_by",
+    "group_value",
+    "window_minutes",
+    "sample_size",
+    "win_count",
+    "loss_count",
+    "flat_count",
+    "win_rate",
+    "avg_return_pct",
+    "median_return_pct",
+    "avg_mfe_pct",
+    "avg_mae_pct",
+    "profit_factor",
+    "avg_edge_score",
+    "avg_expected_reward_risk",
     "updated_at_ms",
 )
 
@@ -585,6 +656,90 @@ class EventStore:
                     profit_factor REAL NOT NULL,
                     created_at_ms REAL NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS liquidation_decisions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_id INTEGER NOT NULL,
+                    symbol TEXT NOT NULL,
+                    timestamp_ms REAL NOT NULL,
+                    signal TEXT NOT NULL,
+                    mode TEXT NOT NULL,
+                    confidence TEXT NOT NULL,
+                    edge_score REAL,
+                    entry_price REAL,
+                    expected_window TEXT,
+                    sample_size INTEGER,
+                    stats_mode TEXT,
+                    continuation_probability REAL,
+                    mean_reversion_probability REAL,
+                    median_return_60m REAL,
+                    avg_max_adverse_60m REAL,
+                    avg_max_favorable_60m REAL,
+                    edge_ratio REAL,
+                    expected_reward_risk REAL,
+                    exhaustion_score REAL,
+                    exhaustion_state TEXT,
+                    relative_strength_value REAL,
+                    relative_strength_state TEXT,
+                    reason TEXT,
+                    risk_notes TEXT,
+                    status TEXT NOT NULL DEFAULT 'PENDING',
+                    created_at_ms REAL NOT NULL,
+                    updated_at_ms REAL NOT NULL,
+                    FOREIGN KEY(event_id) REFERENCES liquidation_events(id)
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_liq_decisions_event
+                    ON liquidation_decisions(event_id);
+                CREATE INDEX IF NOT EXISTS idx_liq_decisions_symbol_time
+                    ON liquidation_decisions(symbol, timestamp_ms);
+
+                CREATE TABLE IF NOT EXISTS liquidation_decision_outcomes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    decision_id INTEGER NOT NULL,
+                    event_id INTEGER NOT NULL,
+                    symbol TEXT NOT NULL,
+                    signal TEXT NOT NULL,
+                    window_minutes INTEGER NOT NULL,
+                    entry_price REAL NOT NULL,
+                    end_price REAL NOT NULL,
+                    price_return_pct REAL NOT NULL,
+                    return_pct REAL NOT NULL,
+                    mfe_pct REAL NOT NULL,
+                    mae_pct REAL NOT NULL,
+                    outcome_type TEXT NOT NULL,
+                    completed_at_ms REAL,
+                    created_at_ms REAL NOT NULL,
+                    UNIQUE(decision_id, window_minutes),
+                    FOREIGN KEY(decision_id) REFERENCES liquidation_decisions(id),
+                    FOREIGN KEY(event_id) REFERENCES liquidation_events(id)
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_liq_decision_outcomes_decision
+                    ON liquidation_decision_outcomes(decision_id);
+                CREATE INDEX IF NOT EXISTS idx_liq_decision_outcomes_window
+                    ON liquidation_decision_outcomes(window_minutes, outcome_type);
+
+                CREATE TABLE IF NOT EXISTS liquidation_decision_stats (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    group_by TEXT NOT NULL,
+                    group_value TEXT NOT NULL,
+                    window_minutes INTEGER NOT NULL,
+                    sample_size INTEGER NOT NULL,
+                    win_count INTEGER NOT NULL,
+                    loss_count INTEGER NOT NULL,
+                    flat_count INTEGER NOT NULL,
+                    win_rate REAL NOT NULL,
+                    avg_return_pct REAL NOT NULL,
+                    median_return_pct REAL NOT NULL,
+                    avg_mfe_pct REAL NOT NULL,
+                    avg_mae_pct REAL NOT NULL,
+                    profit_factor REAL NOT NULL,
+                    avg_edge_score REAL NOT NULL,
+                    avg_expected_reward_risk REAL NOT NULL,
+                    updated_at_ms REAL NOT NULL,
+                    UNIQUE(group_by, group_value, window_minutes)
+                );
                 """
             )
             self.ensure_columns(
@@ -597,6 +752,11 @@ class EventStore:
                     "percent_change_24h": "REAL",
                     "circulating_supply": "REAL",
                     "market_cap_bucket": "TEXT",
+                    "exhaustion_score": "REAL",
+                    "exhaustion_state": "TEXT",
+                    "exhaustion_reasons": "TEXT",
+                    "relative_strength_value": "REAL",
+                    "relative_strength_state": "TEXT",
                 },
             )
             self.ensure_columns(
@@ -622,6 +782,14 @@ class EventStore:
                     "mean_reversion_probability": "REAL NOT NULL DEFAULT 0",
                     "median_return_15m": "REAL NOT NULL DEFAULT 0",
                     "median_return_60m": "REAL NOT NULL DEFAULT 0",
+                },
+            )
+            self.ensure_columns(
+                conn,
+                "liquidation_decisions",
+                {
+                    "status": "TEXT NOT NULL DEFAULT 'PENDING'",
+                    "updated_at_ms": "REAL NOT NULL DEFAULT 0",
                 },
             )
         logger.info(f"Event store initialized at {self.db_path}")
@@ -785,6 +953,229 @@ class EventStore:
         with self.connect() as conn:
             cur = conn.execute(sql, [payload[field] for field in fields])
             return int(cur.lastrowid)
+
+    def insert_liquidation_decision(
+        self, event: Dict[str, Any], decision: Dict[str, Any]
+    ) -> int:
+        now_ms = time.time() * 1000
+        risk_notes = decision.get("risk_notes") or decision.get("warnings") or []
+        payload = {
+            "event_id": event.get("id"),
+            "symbol": event.get("symbol"),
+            "timestamp_ms": event.get("timestamp_ms") or now_ms,
+            "signal": decision.get("signal", "WATCH"),
+            "mode": decision.get("mode") or decision.get("bias") or "NO_EDGE",
+            "confidence": decision.get("confidence", "LOW"),
+            "edge_score": decision.get("edge_score"),
+            "entry_price": decision.get("entry_price") or event.get("event_price"),
+            "expected_window": decision.get("expected_window"),
+            "sample_size": decision.get("sample_size"),
+            "stats_mode": decision.get("stats_mode"),
+            "continuation_probability": decision.get("continuation_probability"),
+            "mean_reversion_probability": decision.get("mean_reversion_probability"),
+            "median_return_60m": decision.get("median_return_60m"),
+            "avg_max_adverse_60m": decision.get("avg_max_adverse_60m"),
+            "avg_max_favorable_60m": decision.get("avg_max_favorable_60m"),
+            "edge_ratio": decision.get("edge_ratio"),
+            "expected_reward_risk": decision.get("expected_reward_risk"),
+            "exhaustion_score": event.get("exhaustion_score"),
+            "exhaustion_state": event.get("exhaustion_state"),
+            "relative_strength_value": event.get("relative_strength_value"),
+            "relative_strength_state": event.get("relative_strength_state"),
+            "reason": decision.get("reason"),
+            "risk_notes": json.dumps(risk_notes, separators=(",", ":")),
+            "status": "PENDING" if decision.get("signal") in {"LONG", "SHORT"} else "COMPLETED",
+            "created_at_ms": now_ms,
+            "updated_at_ms": now_ms,
+        }
+        fields = [field for field in LIQUIDATION_DECISION_FIELDS if field in payload]
+        placeholders = ", ".join("?" for _ in fields)
+        sql = f"INSERT INTO liquidation_decisions ({', '.join(fields)}) VALUES ({placeholders})"
+        with self.connect() as conn:
+            cur = conn.execute(sql, [payload[field] for field in fields])
+            return int(cur.lastrowid)
+
+    def get_recent_liquidation_decisions(self, limit: int = 100) -> List[Dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM liquidation_decisions
+                ORDER BY timestamp_ms DESC
+                LIMIT ?
+                """,
+                [limit],
+            ).fetchall()
+            return [self.row_to_dict(row) for row in rows]
+
+    def get_pending_liquidation_decisions(self, limit: int = 500) -> List[Dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM liquidation_decisions
+                WHERE status = 'PENDING' AND signal IN ('LONG', 'SHORT')
+                ORDER BY timestamp_ms ASC
+                LIMIT ?
+                """,
+                [limit],
+            ).fetchall()
+            return [self.row_to_dict(row) for row in rows]
+
+    def upsert_liquidation_decision_outcome(
+        self, decision_id: int, outcome: Dict[str, Any]
+    ) -> None:
+        payload = {
+            field: outcome.get(field) for field in LIQUIDATION_DECISION_OUTCOME_FIELDS
+        }
+        payload["decision_id"] = decision_id
+        fields = list(payload.keys())
+        update_fields = [
+            field for field in fields if field not in {"decision_id", "window_minutes"}
+        ]
+        sql = f"""
+            INSERT INTO liquidation_decision_outcomes ({', '.join(fields)})
+            VALUES ({', '.join('?' for _ in fields)})
+            ON CONFLICT(decision_id, window_minutes) DO UPDATE SET
+            {', '.join(f'{field}=excluded.{field}' for field in update_fields)}
+        """
+        with self.connect() as conn:
+            conn.execute(sql, [payload[field] for field in fields])
+
+    def update_liquidation_decision_status(self, decision_id: int, status: str) -> None:
+        with self.connect() as conn:
+            conn.execute(
+                "UPDATE liquidation_decisions SET status = ?, updated_at_ms = ? WHERE id = ?",
+                [status, time.time() * 1000, decision_id],
+            )
+
+    def get_liquidation_decision_outcomes(self, decision_id: int) -> List[Dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM liquidation_decision_outcomes
+                WHERE decision_id = ?
+                ORDER BY window_minutes ASC
+                """,
+                [decision_id],
+            ).fetchall()
+            return [self.row_to_dict(row) for row in rows]
+
+    @staticmethod
+    def _profit_factor_from_returns(values: List[float]) -> float:
+        positive = sum(value for value in values if value > 0)
+        negative = abs(sum(value for value in values if value < 0))
+        if negative <= 1e-6:
+            return round(positive, 4) if positive > 0 else 0.0
+        return round(positive / negative, 4)
+
+    def rebuild_liquidation_decision_stats(self) -> int:
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT d.signal, d.mode, d.confidence, d.stats_mode,
+                       COALESCE(d.exhaustion_state, 'UNKNOWN') AS exhaustion_state,
+                       COALESCE(d.relative_strength_state, 'UNKNOWN') AS relative_strength_state,
+                       d.edge_score, d.expected_reward_risk,
+                       o.window_minutes, o.return_pct, o.mfe_pct, o.mae_pct, o.outcome_type
+                FROM liquidation_decisions d
+                JOIN liquidation_decision_outcomes o ON o.decision_id = d.id
+                """
+            ).fetchall()
+
+        group_specs = {
+            "all": lambda row: "all",
+            "signal": lambda row: row["signal"] or "UNKNOWN",
+            "mode": lambda row: row["mode"] or "UNKNOWN",
+            "confidence": lambda row: row["confidence"] or "UNKNOWN",
+            "stats_mode": lambda row: row["stats_mode"] or "UNKNOWN",
+            "exhaustion_state": lambda row: row["exhaustion_state"] or "UNKNOWN",
+            "relative_strength_state": lambda row: row["relative_strength_state"] or "UNKNOWN",
+            "edge_score_bucket": lambda row: self._edge_score_bucket(row["edge_score"]),
+        }
+        groups: Dict[tuple, List[sqlite3.Row]] = {}
+        for row in rows:
+            for group_by, getter in group_specs.items():
+                key = (group_by, getter(row), int(row["window_minutes"]))
+                groups.setdefault(key, []).append(row)
+
+        stats = []
+        now_ms = time.time() * 1000
+        for (group_by, group_value, window), group_rows in groups.items():
+            returns = [float(row["return_pct"] or 0) for row in group_rows]
+            mfes = [float(row["mfe_pct"] or 0) for row in group_rows]
+            maes = [float(row["mae_pct"] or 0) for row in group_rows]
+            edge_scores = [float(row["edge_score"] or 0) for row in group_rows]
+            reward_risks = [
+                float(row["expected_reward_risk"] or 0) for row in group_rows
+            ]
+            sample_size = len(group_rows)
+            win_count = sum(1 for row in group_rows if row["outcome_type"] == "WIN")
+            loss_count = sum(1 for row in group_rows if row["outcome_type"] == "LOSS")
+            flat_count = sample_size - win_count - loss_count
+            stats.append(
+                {
+                    "group_by": group_by,
+                    "group_value": str(group_value),
+                    "window_minutes": window,
+                    "sample_size": sample_size,
+                    "win_count": win_count,
+                    "loss_count": loss_count,
+                    "flat_count": flat_count,
+                    "win_rate": round(win_count / sample_size * 100, 2)
+                    if sample_size
+                    else 0.0,
+                    "avg_return_pct": self._avg(returns),
+                    "median_return_pct": self._median(returns),
+                    "avg_mfe_pct": self._avg(mfes),
+                    "avg_mae_pct": self._avg(maes),
+                    "profit_factor": self._profit_factor_from_returns(returns),
+                    "avg_edge_score": self._avg(edge_scores),
+                    "avg_expected_reward_risk": self._avg(reward_risks),
+                    "updated_at_ms": now_ms,
+                }
+            )
+
+        fields = list(LIQUIDATION_DECISION_STATS_FIELDS)
+        update_fields = [
+            field for field in fields if field not in {"group_by", "group_value", "window_minutes"}
+        ]
+        sql = f"""
+            INSERT INTO liquidation_decision_stats ({', '.join(fields)})
+            VALUES ({', '.join('?' for _ in fields)})
+            ON CONFLICT(group_by, group_value, window_minutes) DO UPDATE SET
+            {', '.join(f'{field}=excluded.{field}' for field in update_fields)}
+        """
+        with self.connect() as conn:
+            for stat in stats:
+                conn.execute(sql, [stat.get(field) for field in fields])
+        return len(stats)
+
+    @staticmethod
+    def _edge_score_bucket(value: Any) -> str:
+        try:
+            score = float(value or 0)
+        except (TypeError, ValueError):
+            score = 0.0
+        if score >= 80:
+            return "80+"
+        if score >= 60:
+            return "60-80"
+        if score >= 40:
+            return "40-60"
+        if score >= 20:
+            return "20-40"
+        return "0-20"
+
+    def get_liquidation_decision_stats(self, limit: int = 500) -> List[Dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM liquidation_decision_stats
+                ORDER BY window_minutes ASC, sample_size DESC, win_rate DESC
+                LIMIT ?
+                """,
+                [limit],
+            ).fetchall()
+            return [self.row_to_dict(row) for row in rows]
 
     def insert_raw_liquidation_print(self, raw_print: Dict[str, Any]) -> int:
         now_ms = time.time() * 1000
@@ -1073,26 +1464,38 @@ class EventStore:
             AND e.symbol = ?
             AND e.direction = ?
             AND e.liq_size_bucket = ?
+            AND e.liq_imbalance_bucket = ?
+            AND e.price_move_bucket = ?
+            AND e.volume_bucket = ?
+            AND e.oi_bucket = ?
         """
         strict_params = [
             event.get("symbol"),
             event.get("direction"),
             event.get("liq_size_bucket"),
+            event.get("liq_imbalance_bucket"),
+            event.get("price_move_bucket"),
+            event.get("volume_bucket"),
+            event.get("oi_bucket"),
         ]
         broad_where = """
             e.status = 'COMPLETED'
             AND e.direction = ?
             AND e.liq_size_bucket = ?
-            AND COALESCE(e.market_cap_bucket, 'unknown') = COALESCE(?, 'unknown')
+            AND e.liq_imbalance_bucket = ?
+            AND e.price_move_bucket = ?
             AND e.volume_bucket = ?
             AND e.oi_bucket = ?
+            AND COALESCE(e.market_cap_bucket, 'unknown') = COALESCE(?, 'unknown')
         """
         broad_params = [
             event.get("direction"),
             event.get("liq_size_bucket"),
-            event.get("market_cap_bucket") or "unknown",
+            event.get("liq_imbalance_bucket"),
+            event.get("price_move_bucket"),
             event.get("volume_bucket"),
             event.get("oi_bucket"),
+            event.get("market_cap_bucket") or "unknown",
         ]
         rows = self._query_liquidation_similarity(strict_where, strict_params)
         stats_mode = "strict"
@@ -1132,6 +1535,32 @@ class EventStore:
         continuation_count = sum(1 for value in continuations if value >= 1)
         mean_reversion_count = sum(1 for value in reversions if value >= 1)
         sample_size = len(rows)
+        avg_return_60m = self._avg(
+            [float(row["future_return_60m"] or 0) for row in rows]
+        )
+        median_return_60m = self._median(
+            [float(row["future_return_60m"] or 0) for row in rows]
+        )
+        avg_max_favorable_60m = self._avg(
+            [float(row["max_favorable_60m"] or 0) for row in rows]
+        )
+        avg_max_adverse_60m = self._avg(
+            [float(row["max_adverse_60m"] or 0) for row in rows]
+        )
+        adverse_abs = abs(avg_max_adverse_60m)
+        edge_ratio = (
+            round(abs(median_return_60m) / adverse_abs, 4)
+            if adverse_abs > 1e-6
+            else 0.0
+        )
+        expected_reward_risk = (
+            round(abs(avg_max_favorable_60m) / adverse_abs, 4)
+            if adverse_abs > 1e-6
+            else 0.0
+        )
+        win_rate = round(
+            max(continuation_count, mean_reversion_count) / sample_size * 100, 2
+        )
         return {
             "stats_mode": stats_mode,
             "sample_size": sample_size,
@@ -1139,26 +1568,21 @@ class EventStore:
             "mean_reversion_count": mean_reversion_count,
             "continuation_probability": round(continuation_count / sample_size * 100, 2),
             "mean_reversion_probability": round(mean_reversion_count / sample_size * 100, 2),
+            "win_rate": win_rate,
             "average_return": self._avg(returns),
             "median_return": self._median(returns),
             "avg_return_15m": self._avg(
                 [float(row["future_return_15m"] or 0) for row in rows]
             ),
-            "avg_return_60m": self._avg(
-                [float(row["future_return_60m"] or 0) for row in rows]
-            ),
+            "avg_return_60m": avg_return_60m,
             "median_return_15m": self._median(
                 [float(row["future_return_15m"] or 0) for row in rows]
             ),
-            "median_return_60m": self._median(
-                [float(row["future_return_60m"] or 0) for row in rows]
-            ),
-            "avg_max_favorable_60m": self._avg(
-                [float(row["max_favorable_60m"] or 0) for row in rows]
-            ),
-            "avg_max_adverse_60m": self._avg(
-                [float(row["max_adverse_60m"] or 0) for row in rows]
-            ),
+            "median_return_60m": median_return_60m,
+            "avg_max_favorable_60m": avg_max_favorable_60m,
+            "avg_max_adverse_60m": avg_max_adverse_60m,
+            "edge_ratio": edge_ratio,
+            "expected_reward_risk": expected_reward_risk,
             "direction": direction,
         }
 

@@ -383,8 +383,8 @@
 
         function signalClass(signal) {
             const normalized = String(signal || 'WATCH').toLowerCase();
-            if (normalized === 'buy') return 'buy';
-            if (normalized === 'sell') return 'sell';
+            if (normalized === 'buy' || normalized === 'long') return 'buy';
+            if (normalized === 'sell' || normalized === 'short') return 'sell';
             return 'watch';
         }
 
@@ -428,15 +428,15 @@
         }
 
         function computeMarketDecision() {
-            const liqBuy = state.liquidationEvents.filter(e => e.signal === 'BUY').length;
-            const liqSell = state.liquidationEvents.filter(e => e.signal === 'SELL').length;
+            const liqLong = state.liquidationEvents.filter(e => e.signal === 'LONG').length;
+            const liqShort = state.liquidationEvents.filter(e => e.signal === 'SHORT').length;
             const superUp = state.alerts.filter(a => a.type === 'super_alert' && String(a.direction).toUpperCase() === 'UP').length;
             const superDown = state.alerts.filter(a => a.type === 'super_alert' && String(a.direction).toUpperCase() === 'DOWN').length;
             const okHealth = state.health?.overall_status === 'OK';
             const activeAlerts = state.alerts.length;
 
             let signal = 'WATCH';
-            let reason = 'Нет достаточного совпадения факторов для BUY или SELL. Лучше наблюдать.';
+            let reason = 'Нет достаточного совпадения факторов для LONG или SHORT. Лучше наблюдать.';
             const tags = [];
 
             if (!okHealth) {
@@ -444,12 +444,12 @@
                 reason = 'Система не полностью здорова, поэтому торговый вывод лучше не усиливать.';
             }
 
-            if (liqBuy > liqSell && superUp >= superDown && liqBuy > 0) {
-                signal = 'BUY';
-                reason = 'Есть BUY-смещение по liquidation AI и рынок не показывает противоположного сильного давления.';
-            } else if (liqSell > liqBuy && superDown >= superUp && liqSell > 0) {
-                signal = 'SELL';
-                reason = 'Есть SELL-смещение по liquidation AI и рынок не показывает противоположного сильного давления.';
+            if (liqLong > liqShort && superUp >= superDown && liqLong > 0) {
+                signal = 'LONG';
+                reason = 'Есть LONG-смещение по liquidation AI и рынок не показывает противоположного сильного давления.';
+            } else if (liqShort > liqLong && superDown >= superUp && liqShort > 0) {
+                signal = 'SHORT';
+                reason = 'Есть SHORT-смещение по liquidation AI и рынок не показывает противоположного сильного давления.';
             } else if (activeAlerts > 20) {
                 reason = 'Рынок активный, но сигналы разнонаправленные. Нужна фильтрация по конкретной монете.';
             }

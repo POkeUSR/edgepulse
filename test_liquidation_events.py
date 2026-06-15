@@ -6,6 +6,7 @@ from pathlib import Path
 from event_store import EventStore
 from liquidation_events import (
     LiquidationBurstAggregator,
+    LiquidationDecisionOutcomeTracker,
     LiquidationEventDetector,
     LiquidationOutcomeTracker,
     LiquidationStatsEngine,
@@ -66,6 +67,7 @@ class TestLiquidationEvents(unittest.TestCase):
                 "circulating_supply": 1_000_000_000,
                 "market_cap_bucket": "1-10b",
             },
+            make_context([100.0 for _ in prices]),
         )
 
         self.assertIsNotNone(event)
@@ -76,6 +78,9 @@ class TestLiquidationEvents(unittest.TestCase):
         self.assertEqual(event["cmc_rank"], 42)
         self.assertEqual(event["liq_imbalance_bucket"], "3-5x")
         self.assertGreater(event["volume_depth_ratio"], 0)
+        self.assertIn(event["exhaustion_state"], {"LOW", "MEDIUM", "HIGH"})
+        self.assertGreater(event["exhaustion_score"], 0)
+        self.assertEqual(event["relative_strength_state"], "LEADER")
 
         duplicate = detector.maybe_create_event(
             "TESTUSDT", make_context(prices, volumes), liquidation_context
@@ -129,6 +134,46 @@ class TestLiquidationEvents(unittest.TestCase):
         self.assertEqual(stored, [])
         recent = self.store.get_recent_liquidation_events(1)[0]
         self.assertEqual(recent["price_after_5m"], 102.0)
+
+    def test_decision_outcome_tracker_scores_short_trade(self):
+        tracker = LiquidationDecisionOutcomeTracker(self.store)
+        decision_ts = time.time() * 1000 - 61 * 60_000
+        event_id = self.store.insert_liquidation_event(
+            {
+                "symbol": "TESTUSDT",
+                "timestamp_ms": decision_ts,
+                "direction": "LONG_FLUSH",
+                "event_price": 100.0,
+            }
+        )
+        decision_id = self.store.insert_liquidation_decision(
+            {
+                "id": event_id,
+                "symbol": "TESTUSDT",
+                "timestamp_ms": decision_ts,
+                "event_price": 100.0,
+            },
+            {
+                "signal": "SHORT",
+                "mode": "CONTINUATION",
+                "confidence": "HIGH",
+                "entry_price": 100.0,
+            },
+        )
+        decision = self.store.get_pending_liquidation_decisions()[0]
+        prices = [100.0] + [99.0 for _ in range(4)] + [95.0 for _ in range(56)]
+        timestamps = [decision_ts + index * 60_000 for index in range(len(prices))]
+
+        completed = tracker.process_decision_outcomes(
+            decision, make_context(prices, timestamps=timestamps)
+        )
+        outcomes = self.store.get_liquidation_decision_outcomes(decision_id)
+
+        self.assertFalse(completed)
+        self.assertGreaterEqual(len(outcomes), 3)
+        self.assertEqual(outcomes[0]["signal"], "SHORT")
+        self.assertEqual(outcomes[0]["outcome_type"], "WIN")
+        self.assertGreater(outcomes[0]["return_pct"], 0)
 
     def test_stats_engine_builds_low_sample_group(self):
         for index in range(10):
@@ -205,6 +250,8 @@ class TestLiquidationEvents(unittest.TestCase):
                 "symbol": "BTCUSDT",
                 "direction": "SHORT_SQUEEZE",
                 "liq_size_bucket": "100k-500k",
+                "liq_imbalance_bucket": "3-5x",
+                "price_move_bucket": "2-4%",
                 "market_cap_bucket": "10b+",
                 "volume_bucket": "3-5x",
                 "oi_bucket": "flat",
@@ -214,6 +261,8 @@ class TestLiquidationEvents(unittest.TestCase):
         self.assertEqual(stats["stats_mode"], "strict")
         self.assertEqual(stats["sample_size"], 20)
         self.assertEqual(stats["continuation_probability"], 100.0)
+        self.assertEqual(stats["edge_ratio"], 4.0)
+        self.assertEqual(stats["expected_reward_risk"], 5.0)
 
     def test_burst_aggregator_groups_prints_inside_idle_timeout(self):
         aggregator = LiquidationBurstAggregator(

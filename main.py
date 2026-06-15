@@ -53,6 +53,7 @@ from liquidation_events import (
     LiquidationEventDetector,
     LiquidationOutcomeTracker,
     LiquidationStatsEngine,
+    LiquidationDecisionOutcomeTracker,
     LiquidationBurstOutcomeTracker,
     LiquidationBurstStatsEngine,
 )
@@ -87,6 +88,7 @@ class CryptoScanner:
         self.liquidation_event_detector = LiquidationEventDetector(self.event_store)
         self.liquidation_outcome_tracker = LiquidationOutcomeTracker(self.event_store)
         self.liquidation_stats_engine = LiquidationStatsEngine(self.event_store)
+        self.liquidation_decision_outcome_tracker = LiquidationDecisionOutcomeTracker(self.event_store)
         self.liquidation_burst_outcome_tracker = LiquidationBurstOutcomeTracker(self.event_store)
         self.liquidation_burst_stats_engine = LiquidationBurstStatsEngine(self.event_store)
         self.market_context = CoinMarketCapContext(self.redis_pub)
@@ -618,6 +620,11 @@ class CryptoScanner:
     async def process_liquidation_events(self):
         created = 0
         completed = 0
+        try:
+            btc_context = await self.storage.get_context("BTCUSDT")
+        except Exception:
+            logger.exception("Failed to load BTC context for liquidation decisions")
+            btc_context = {}
         for symbol in SYMBOLS:
             try:
                 context = await self.storage.get_context(symbol)
@@ -631,7 +638,7 @@ class CryptoScanner:
                     else {}
                 )
                 event = self.liquidation_event_detector.maybe_create_event(
-                    symbol, context, liquidation_context, cmc_context
+                    symbol, context, liquidation_context, cmc_context, btc_context
                 )
                 if event:
                     created += 1
@@ -639,9 +646,10 @@ class CryptoScanner:
                         event, LIQUIDATION_DECISION_WINDOW_MINUTES
                     ) or {}
                     decision = decide_liquidation_signal(event, stats)
+                    self.event_store.insert_liquidation_decision(event, decision)
                     if (
                         LIQUIDATION_AI_TELEGRAM_ENABLED
-                        and decision.get("signal") in {"BUY", "SELL"}
+                        and decision.get("signal") in {"LONG", "SHORT"}
                         and decision.get("confidence") == LIQUIDATION_AI_MIN_CONFIDENCE
                         and int(stats.get("sample_size") or 0)
                         >= LIQUIDATION_AI_MIN_SAMPLE_SIZE
@@ -660,6 +668,19 @@ class CryptoScanner:
                     f"Liquidation outcome tracking failed for event {event.get('id')}"
                 )
 
+        decision_completed = 0
+        for decision in self.event_store.get_pending_liquidation_decisions():
+            try:
+                context = await self.storage.get_context(decision["symbol"])
+                if self.liquidation_decision_outcome_tracker.process_decision_outcomes(
+                    decision, context
+                ):
+                    decision_completed += 1
+            except Exception:
+                logger.exception(
+                    f"Liquidation decision outcome tracking failed for decision {decision.get('id')}"
+                )
+
         burst_completed = 0
         for burst in self.event_store.get_pending_liquidation_bursts():
             try:
@@ -675,13 +696,21 @@ class CryptoScanner:
         if self.stats_rebuild_counter == 0 or completed or burst_completed:
             self.liquidation_stats_engine.rebuild()
             rebuilt = self.liquidation_burst_stats_engine.rebuild()
+        decision_stats = 0
+        if decision_completed:
+            decision_stats = self.event_store.rebuild_liquidation_decision_stats()
 
         await self.monitor.set_metric("liq_stat_events_created", created)
         await self.monitor.set_metric("liq_stat_events_completed", completed)
+        await self.monitor.set_metric(
+            "liq_decision_outcomes_completed", decision_completed
+        )
+        if decision_stats:
+            await self.monitor.set_metric("liq_decision_stat_groups", decision_stats)
         if rebuilt:
             await self.monitor.set_metric("liq_stat_groups", rebuilt)
         logger.info(
-            f"Liquidation event cycle complete, created={created}, completed={completed}, stat_groups={rebuilt}"
+            f"Liquidation event cycle complete, created={created}, completed={completed}, decision_completed={decision_completed}, decision_stat_groups={decision_stats}, stat_groups={rebuilt}"
         )
 
     async def run(self):

@@ -1,4 +1,5 @@
 import statistics
+import json
 import time
 from typing import Any, Dict, List, Optional
 
@@ -104,6 +105,106 @@ def _oi_change(open_interests: List[float], current_oi: float, window: int) -> f
     if len(open_interests) <= window or current_oi <= 0:
         return 0.0
     return pct_change(open_interests[-window - 1], current_oi)
+
+
+def _relative_strength_state(value: float) -> str:
+    if value > 0.015:
+        return "LEADER"
+    if value > 0:
+        return "POSITIVE"
+    if value < -0.015:
+        return "LAGGARD"
+    return "NEUTRAL"
+
+
+def _relative_strength(
+    prices: List[float], btc_context: Optional[Dict[str, Any]]
+) -> Dict[str, Any]:
+    btc_prices = [safe_float(value) for value in (btc_context or {}).get("prices", [])]
+    if len(prices) < 30 or len(btc_prices) < 30:
+        return {"value": 0.0, "state": "UNKNOWN"}
+    asset_window = prices[-30:]
+    btc_window = btc_prices[-30:]
+    asset_change = pct_change(asset_window[0], asset_window[-1]) / 100
+    btc_change = pct_change(btc_window[0], btc_window[-1]) / 100
+    value = asset_change - btc_change
+    return {"value": round(value, 5), "state": _relative_strength_state(value)}
+
+
+def _exhaustion_features(snapshot: Dict[str, Any]) -> Dict[str, Any]:
+    score = 0
+    reasons = []
+    total_liq = safe_float(snapshot.get("total_liq_usd_5m"))
+    imbalance = safe_float(snapshot.get("liq_imbalance_ratio"))
+    volume_ratio = safe_float(snapshot.get("volume_ratio_60m"))
+    price_move = abs(safe_float(snapshot.get("price_change_15m")))
+    oi_change = safe_float(snapshot.get("open_interest_change_15m"))
+    volume_depth = safe_float(snapshot.get("volume_depth_ratio"))
+
+    if total_liq >= 5_000_000:
+        score += 25
+        reasons.append("liquidation_size_5m_plus")
+    elif total_liq >= 1_000_000:
+        score += 18
+        reasons.append("liquidation_size_1m_plus")
+    elif total_liq >= 500_000:
+        score += 10
+        reasons.append("liquidation_size_500k_plus")
+
+    if imbalance >= 10:
+        score += 20
+        reasons.append("liquidation_imbalance_10x_plus")
+    elif imbalance >= 5:
+        score += 14
+        reasons.append("liquidation_imbalance_5x_plus")
+    elif imbalance >= 3:
+        score += 8
+        reasons.append("liquidation_imbalance_3x_plus")
+
+    if volume_ratio >= 10:
+        score += 18
+        reasons.append("volume_ratio_10x_plus")
+    elif volume_ratio >= 5:
+        score += 12
+        reasons.append("volume_ratio_5x_plus")
+    elif volume_ratio >= 3:
+        score += 8
+        reasons.append("volume_ratio_3x_plus")
+
+    if price_move >= 8:
+        score += 16
+        reasons.append("price_move_8pct_plus")
+    elif price_move >= 4:
+        score += 12
+        reasons.append("price_move_4pct_plus")
+    elif price_move >= 2:
+        score += 6
+        reasons.append("price_move_2pct_plus")
+
+    if oi_change <= -0.5:
+        score += 12
+        reasons.append("open_interest_falling")
+    elif oi_change >= 3:
+        score -= 8
+        reasons.append("open_interest_strong_rising")
+
+    if volume_depth >= 1:
+        score += 8
+        reasons.append("volume_large_vs_depth")
+
+    score = max(0, min(100, score))
+    if score >= 70:
+        state = "HIGH"
+    elif score >= 40:
+        state = "MEDIUM"
+    else:
+        state = "LOW"
+
+    return {
+        "exhaustion_score": score,
+        "exhaustion_state": state,
+        "exhaustion_reasons": json.dumps(reasons, separators=(",", ":")),
+    }
 
 
 class LiquidationBurstAggregator:
@@ -282,6 +383,7 @@ class LiquidationEventDetector:
         market_context: Dict[str, Any],
         liquidation_context: Dict[str, Any],
         cmc_context: Optional[Dict[str, Any]] = None,
+        btc_context: Optional[Dict[str, Any]] = None,
     ) -> Optional[Dict[str, Any]]:
         quality = market_context.get("quality") or {}
         if quality and not quality.get("is_usable", False):
@@ -333,7 +435,8 @@ class LiquidationEventDetector:
         cmc_context = cmc_context or {}
         market_cap = safe_float(cmc_context.get("market_cap"))
 
-        return {
+        rs = _relative_strength(prices, btc_context)
+        snapshot = {
             "symbol": symbol,
             "timestamp_ms": timestamp_ms,
             "direction": direction,
@@ -370,7 +473,11 @@ class LiquidationEventDetector:
             "price_move_bucket": _bucket_price_move(price_change_5m),
             "volume_bucket": _bucket_volume_ratio(volume_ratio),
             "oi_bucket": _bucket_oi(oi_change_15m),
+            "relative_strength_value": rs["value"],
+            "relative_strength_state": rs["state"],
         }
+        snapshot.update(_exhaustion_features(snapshot))
+        return snapshot
 
     def _add_enriched_features(
         self, snapshot: Dict[str, Any], context: Dict[str, Any]
@@ -427,9 +534,10 @@ class LiquidationEventDetector:
         market_context: Dict[str, Any],
         liquidation_context: Dict[str, Any],
         cmc_context: Optional[Dict[str, Any]] = None,
+        btc_context: Optional[Dict[str, Any]] = None,
     ) -> Optional[Dict[str, Any]]:
         snapshot = self.calculate_snapshot(
-            symbol, market_context, liquidation_context, cmc_context
+            symbol, market_context, liquidation_context, cmc_context, btc_context
         )
         if not snapshot:
             return None
@@ -460,9 +568,10 @@ class LiquidationEventDetector:
         market_context: Dict[str, Any],
         liquidation_context: Dict[str, Any],
         cmc_context: Optional[Dict[str, Any]] = None,
+        btc_context: Optional[Dict[str, Any]] = None,
     ) -> Optional[Dict[str, Any]]:
         snapshot = self.calculate_snapshot(
-            symbol, market_context, liquidation_context, cmc_context
+            symbol, market_context, liquidation_context, cmc_context, btc_context
         )
         if not snapshot:
             return None
@@ -900,6 +1009,120 @@ class LiquidationOutcomeTracker:
         self.store.upsert_liquidation_outcome(event["id"], outcome)
         if outcome.get("completed_at_ms"):
             self.store.update_liquidation_event_status(event["id"], "COMPLETED")
+            return True
+        return False
+
+
+class LiquidationDecisionOutcomeTracker:
+    def __init__(self, store: EventStore):
+        self.store = store
+
+    def calculate_outcome_for_window(
+        self, decision: Dict[str, Any], context: Dict[str, Any], window: int
+    ) -> Optional[Dict[str, Any]]:
+        prices = context.get("prices", [])
+        highs = context.get("highs", []) or prices
+        lows = context.get("lows", []) or prices
+        timestamps = context.get("timestamps", [])
+        if len(prices) < 2 or len(timestamps) < 2:
+            return None
+
+        entry_price = safe_float(decision.get("entry_price"))
+        if entry_price <= 0:
+            return None
+
+        decision_ts = safe_float(decision.get("timestamp_ms"))
+        post_event_prices = timed_prices_after_event(prices, timestamps, decision_ts)
+        if not post_event_prices:
+            return None
+
+        latest_timestamp = post_event_prices[-1][0]
+        age_minutes = int((latest_timestamp - decision_ts) // 60000)
+        if age_minutes < window:
+            return None
+
+        window_end_ms = decision_ts + window * 60 * 1000
+        window_prices = [
+            price for ts, price in post_event_prices if ts <= window_end_ms
+        ]
+        window_highs = [
+            h
+            for ts, h in timed_prices_after_event(highs, timestamps, decision_ts)
+            if ts <= window_end_ms
+        ] if highs else []
+        window_lows = [
+            l
+            for ts, l in timed_prices_after_event(lows, timestamps, decision_ts)
+            if ts <= window_end_ms
+        ] if lows else []
+        if len(window_prices) < window:
+            return None
+
+        end_price = window_prices[window - 1]
+        high = max(window_prices + window_highs) if window_highs else max(window_prices)
+        low = min(window_prices + window_lows) if window_lows else min(window_prices)
+        price_return = pct_change(entry_price, end_price)
+        signal = str(decision.get("signal") or "WATCH").upper()
+
+        if signal == "LONG":
+            trade_return = price_return
+            mfe = max(0.0, pct_change(entry_price, high))
+            mae = min(0.0, pct_change(entry_price, low))
+        elif signal == "SHORT":
+            trade_return = -price_return
+            mfe = max(0.0, pct_change(entry_price, low) * -1)
+            mae = min(0.0, pct_change(entry_price, high) * -1)
+        else:
+            return None
+
+        if trade_return > 0.05:
+            outcome_type = "WIN"
+        elif trade_return < -0.05:
+            outcome_type = "LOSS"
+        else:
+            outcome_type = "FLAT"
+
+        return {
+            "decision_id": decision.get("id"),
+            "event_id": decision.get("event_id"),
+            "symbol": decision.get("symbol"),
+            "signal": signal,
+            "window_minutes": window,
+            "entry_price": entry_price,
+            "end_price": end_price,
+            "price_return_pct": round(price_return, 4),
+            "return_pct": round(trade_return, 4),
+            "mfe_pct": round(mfe, 4),
+            "mae_pct": round(mae, 4),
+            "outcome_type": outcome_type,
+            "completed_at_ms": time.time() * 1000,
+            "created_at_ms": time.time() * 1000,
+        }
+
+    def process_decision_outcomes(
+        self, decision: Dict[str, Any], context: Dict[str, Any]
+    ) -> bool:
+        inserted = 0
+        for window in OUTCOME_WINDOWS:
+            outcome = self.calculate_outcome_for_window(decision, context, window)
+            if outcome:
+                self.store.upsert_liquidation_decision_outcome(
+                    decision.get("id"), outcome
+                )
+                inserted += 1
+
+        if inserted == 0:
+            age_minutes = (time.time() * 1000 - safe_float(decision.get("timestamp_ms"))) / 60000
+            if age_minutes > 150:
+                self.store.update_liquidation_decision_status(
+                    decision.get("id"), "EXPIRED"
+                )
+            return False
+
+        if inserted == len(OUTCOME_WINDOWS):
+            self.store.update_liquidation_decision_status(
+                decision.get("id"), "COMPLETED"
+            )
             return True
         return False
 

@@ -598,6 +598,11 @@ liq_imbalance_bucket
 price_move_bucket
 volume_bucket
 oi_bucket
+exhaustion_score
+exhaustion_state
+exhaustion_reasons
+relative_strength_value
+relative_strength_state
 status
 created_at_ms
 updated_at_ms
@@ -637,7 +642,7 @@ unknown, <10m, 10-100m, 100m-1b, 1-10b, 10b+
 SQLite table:
 
 ```text
-liquidation_outcomes
+liquidation_event_outcomes
 ```
 
 Fields:
@@ -679,7 +684,7 @@ completed_at_ms
 SQLite table:
 
 ```text
-liquidation_stats
+liquidation_event_stats_cache
 ```
 
 Fields:
@@ -715,7 +720,161 @@ confidence
 updated_at_ms
 ```
 
-## 14. Liquidation Bursts
+## 14. Liquidation Decisions
+
+SQLite table:
+
+```text
+liquidation_decisions
+```
+
+Fields:
+
+```text
+id
+event_id
+symbol
+timestamp_ms
+signal
+mode
+confidence
+edge_score
+entry_price
+expected_window
+sample_size
+stats_mode
+continuation_probability
+mean_reversion_probability
+median_return_60m
+avg_max_adverse_60m
+avg_max_favorable_60m
+edge_ratio
+expected_reward_risk
+exhaustion_score
+exhaustion_state
+relative_strength_value
+relative_strength_state
+reason
+risk_notes
+status
+created_at_ms
+updated_at_ms
+```
+
+Allowed signals:
+
+```text
+LONG
+SHORT
+WATCH
+```
+
+Allowed modes:
+
+```text
+CONTINUATION
+MEAN_REVERSION
+NO_EDGE
+INSUFFICIENT_HISTORY
+BAD_DATA
+BAD_RISK_REWARD
+```
+
+`WATCH` decisions are stored as completed immediately. `LONG` and `SHORT`
+decisions stay pending until outcome windows are processed.
+
+## 15. Liquidation Decision Outcomes
+
+SQLite table:
+
+```text
+liquidation_decision_outcomes
+```
+
+Fields:
+
+```text
+id
+decision_id
+event_id
+symbol
+signal
+window_minutes
+entry_price
+end_price
+price_return_pct
+return_pct
+mfe_pct
+mae_pct
+outcome_type
+completed_at_ms
+created_at_ms
+```
+
+Outcome windows:
+
+```text
+5m, 15m, 30m, 60m, 120m
+```
+
+Outcome types:
+
+```text
+WIN
+LOSS
+FLAT
+```
+
+`price_return_pct` is raw price movement from entry. `return_pct` is normalized
+for the trade direction: falling price is positive for `SHORT`, rising price is
+positive for `LONG`.
+
+## 16. Liquidation Decision Performance Stats
+
+SQLite table:
+
+```text
+liquidation_decision_stats
+```
+
+Grouping dimensions:
+
+```text
+all
+signal
+mode
+confidence
+stats_mode
+exhaustion_state
+relative_strength_state
+edge_score_bucket
+```
+
+Fields:
+
+```text
+group_by
+group_value
+window_minutes
+sample_size
+win_count
+loss_count
+flat_count
+win_rate
+avg_return_pct
+median_return_pct
+avg_mfe_pct
+avg_mae_pct
+profit_factor
+avg_edge_score
+avg_expected_reward_risk
+updated_at_ms
+```
+
+Purpose: measure which decision filters actually work before any automation is
+considered.
+
+## 17. Liquidation Bursts
 
 SQLite table:
 
@@ -756,7 +915,7 @@ updated_at_ms
 
 Meaning: a burst aggregates nearby raw liquidation prints into a single event.
 
-## 15. Liquidation Burst Outcomes
+## 18. Liquidation Burst Outcomes
 
 SQLite table:
 
@@ -791,7 +950,7 @@ MEAN_REVERSION
 NEUTRAL
 ```
 
-## 16. Liquidation Burst Stats
+## 19. Liquidation Burst Stats
 
 SQLite table:
 
@@ -820,7 +979,7 @@ profit_factor
 created_at_ms
 ```
 
-## 17. CoinMarketCap Context
+## 20. CoinMarketCap Context
 
 Source: CoinMarketCap API.
 
@@ -846,7 +1005,7 @@ updated_at_ms
 
 Used by liquidation AI for market-cap-aware similarity matching.
 
-## 18. Redis Streams And Pub/Sub
+## 21. Redis Streams And Pub/Sub
 
 Live browser Pub/Sub channels:
 
@@ -905,7 +1064,7 @@ TRAP
 UNRESOLVED
 ```
 
-## 19. System Health And Metrics
+## 22. System Health And Metrics
 
 Redis keys:
 
@@ -930,7 +1089,7 @@ stat_events_completed
 stat_groups
 ```
 
-## 20. Recommended AI Agent Data Model
+## 23. Recommended AI Agent Data Model
 
 The AI agent should treat the data as layers:
 
@@ -988,5 +1147,5 @@ Recommended decision flow:
 3. Add liquidation pressure and external market context.
 4. Bucket the snapshot into comparable regimes.
 5. Query historical outcomes for similar regimes.
-6. Use probability, sample size, and confidence before emitting BUY/SELL/WATCH.
+6. Use probability, sample size, and confidence before emitting LONG/SHORT/WATCH.
 ```

@@ -569,17 +569,72 @@ async def recent_liquidation_events_api(limit: int = 100):
             item["stats"] = stats
             item["decision"] = decision
             item["signal"] = decision.get("signal")
+            item["mode"] = decision.get("mode")
             item["bias"] = decision.get("bias")
             item["confidence"] = decision.get("confidence")
+            item["edge_score"] = decision.get("edge_score")
             item["continuation_probability"] = stats.get("continuation_probability")
             item["mean_reversion_probability"] = stats.get("mean_reversion_probability")
             item["sample_size"] = stats.get("sample_size")
             item["stats_mode"] = stats.get("stats_mode")
+            item["median_return_60m"] = decision.get("median_return_60m")
+            item["avg_max_adverse_60m"] = decision.get("avg_max_adverse_60m")
+            item["avg_max_favorable_60m"] = decision.get("avg_max_favorable_60m")
+            item["edge_ratio"] = decision.get("edge_ratio")
+            item["expected_reward_risk"] = decision.get("expected_reward_risk")
+            item["risk_notes"] = decision.get("risk_notes")
+            item["exhaustion_score"] = decision.get("exhaustion_score")
+            item["exhaustion_state"] = decision.get("exhaustion_state")
+            item["relative_strength_value"] = decision.get("relative_strength_value")
+            item["relative_strength_state"] = decision.get("relative_strength_state")
             enriched.append(item)
         return {"events": enriched}
     except Exception as e:
         logger.error(f"Recent liquidation events API error: {e}")
         return JSONResponse({"events": [], "error": str(e)}, status_code=500)
+
+
+@app.get("/api/liquidation-decisions/recent")
+async def recent_liquidation_decisions_api(limit: int = 100):
+    """Return persisted liquidation decision history from SQLite."""
+    limit = max(1, min(limit, 500))
+    try:
+        decisions = []
+        for decision in event_store.get_recent_liquidation_decisions(limit):
+            item = dict(decision)
+            item["outcomes"] = event_store.get_liquidation_decision_outcomes(
+                decision.get("id")
+            )
+            decisions.append(item)
+        return {"decisions": decisions}
+    except Exception as e:
+        logger.error(f"Recent liquidation decisions API error: {e}")
+        return JSONResponse({"decisions": [], "error": str(e)}, status_code=500)
+
+
+@app.get("/api/liquidation-decision/{decision_id}/outcomes")
+async def liquidation_decision_outcomes_api(decision_id: int):
+    """Return outcome windows for one liquidation decision."""
+    try:
+        return {"outcomes": event_store.get_liquidation_decision_outcomes(decision_id)}
+    except Exception as e:
+        logger.error(f"Liquidation decision outcomes API error: {e}")
+        return JSONResponse({"outcomes": [], "error": str(e)}, status_code=500)
+
+
+@app.get("/api/liquidation-decision-stats")
+async def liquidation_decision_stats_api(limit: int = 500, rebuild: bool = False):
+    """Return aggregated performance stats for liquidation decisions."""
+    limit = max(1, min(limit, 1000))
+    try:
+        rebuilt = event_store.rebuild_liquidation_decision_stats() if rebuild else 0
+        return {
+            "stats": event_store.get_liquidation_decision_stats(limit),
+            "rebuilt": rebuilt,
+        }
+    except Exception as e:
+        logger.error(f"Liquidation decision stats API error: {e}")
+        return JSONResponse({"stats": [], "error": str(e)}, status_code=500)
 
 
 @app.get("/api/liquidation-bursts/recent")

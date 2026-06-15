@@ -5,7 +5,8 @@
 This app is a real-time Bybit spot market scanner. It streams ticker, trade, and
 orderbook data, stores live state and rolling market history in Redis, computes
 minute-based alerts, detects independent super alerts, persists statistical
-events to SQLite, and serves a live FastAPI dashboard.
+events to SQLite, evaluates liquidation decisions, tracks decision outcomes,
+aggregates decision performance stats, and serves a live FastAPI dashboard.
 
 ## Runtime Entry Point
 
@@ -31,6 +32,7 @@ Do not use `app.py` or `scanner.py` as production runners. They are older paths.
 - scanner loop;
 - super alert detector;
 - statistical event detector/outcome tracker;
+- liquidation decision detector/outcome tracker/performance stats;
 - Telegram worker;
 - signal confirmation worker.
 
@@ -44,8 +46,8 @@ history_loader.py       startup OHLCV loader
 analytics.py            z-score, squeeze, absorption, relative strength
 data_quality.py         shared realtime/history quality checks
 liquidation_alerts.py   5m liquidation pressure detector
-liquidation_events.py   liquidation statistical event snapshots/outcomes
-liquidation_decision.py liquidation BUY/SELL/WATCH probability logic
+liquidation_events.py   liquidation statistical event snapshots/outcomes/decision outcomes
+liquidation_decision.py liquidation LONG/SHORT/WATCH probability logic
 market_context.py       CoinMarketCap context fetch/cache
 super_alerts.py         independent price-move super alert layer
 statistical_events.py   impulse event detector, outcome tracker, stats engine
@@ -92,8 +94,12 @@ liquidation statistical AI
   -> liquidation_events.py full snapshot
   -> event_store.py SQLite liquidation tables
   -> liquidation_decision.py probability decision
+  -> event_store.py liquidation_decisions
+  -> liquidation_events.py decision outcome tracker
+  -> event_store.py liquidation_decision_outcomes / liquidation_decision_stats
   -> /api/liquidation-events/recent
-  -> dashboard Liquidation AI
+  -> /api/liquidation-decisions/recent
+  -> /api/liquidation-decision-stats
 
 health
   -> /health and /api/health-report
@@ -169,14 +175,20 @@ Purpose:
 - store the full market snapshot at event time;
 - complete outcomes after `5m`, `15m`, `30m`, `60m`, and `120m`;
 - compare new events against historical similar events;
-- return `BUY`, `SELL`, or `WATCH` with confidence.
+- return `LONG`, `SHORT`, or `WATCH` with confidence;
+- store every decision;
+- complete decision outcomes after `5m`, `15m`, `30m`, `60m`, and `120m`;
+- aggregate decision performance stats.
 
 Primary SQLite tables:
 
 ```text
 liquidation_events
-liquidation_outcomes
-liquidation_stats
+liquidation_event_outcomes
+liquidation_event_stats_cache
+liquidation_decisions
+liquidation_decision_outcomes
+liquidation_decision_stats
 ```
 
 Snapshot fields include liquidation side/direction, liquidation USD, price
@@ -190,22 +202,27 @@ volume_24h
 percent_change_24h
 circulating_supply
 market_cap_bucket
+exhaustion_score
+exhaustion_state
+exhaustion_reasons
+relative_strength_value
+relative_strength_state
 ```
 
 Similarity search:
 
 ```text
-strict: same symbol + same direction + same liquidation bucket
-broad:  same direction + liquidation bucket + market cap bucket + volume bucket + OI bucket
+strict: same symbol + direction + liquidation/imbalance/price/volume/OI buckets
+broad:  same direction + liquidation/imbalance/price/volume/OI buckets + market cap bucket
 ```
 
 Decision mapping:
 
 ```text
-SHORT_SQUEEZE continuation      -> BUY
-LONG_FLUSH continuation         -> SELL
-SHORT_SQUEEZE mean reversion    -> SELL
-LONG_FLUSH mean reversion       -> BUY
+SHORT_SQUEEZE continuation      -> LONG
+LONG_FLUSH continuation         -> SHORT
+SHORT_SQUEEZE mean reversion    -> SHORT
+LONG_FLUSH mean reversion       -> LONG
 otherwise                       -> WATCH
 ```
 

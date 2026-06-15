@@ -324,6 +324,19 @@
             </div>
         </section>
 
+        <section class="mb-6">
+            <div class="mb-4 flex items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-sm text-white">Signals</h2>
+                    <p class="mt-1 text-[10px] uppercase text-[var(--muted)]">Live enriched alerts from scanner_alerts</p>
+                </div>
+                <span id="alert-count" class="terminal-label">0 active</span>
+            </div>
+            <div class="alerts-scroll">
+                <div id="alerts-grid" class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"></div>
+            </div>
+        </section>
+
         <section id="liquidation-alerts-section" class="mb-6 hidden">
             <div class="mb-4 flex items-center justify-between gap-3">
                 <div>
@@ -335,7 +348,7 @@
             <div id="liquidation-alerts-grid" class="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3"></div>
         </section>
 
-        <section id="liquidation-ai-section" class="mb-6">
+        <section id="liquidation-ai-section" class="mb-6 hidden">
             <div class="mb-4 flex items-center justify-between gap-3">
                 <div>
                     <h2 class="text-sm text-white">Liquidation AI</h2>
@@ -374,19 +387,6 @@
             <div id="stat-events-grid" class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3"></div>
         </section>
 
-        <section>
-            <div class="mb-4 flex items-center justify-between gap-3">
-                <div>
-                    <h2 class="text-sm text-white">Signals</h2>
-                    <p class="mt-1 text-[10px] uppercase text-[var(--muted)]">Live enriched alerts from scanner_alerts</p>
-                </div>
-                <span id="alert-count" class="terminal-label">0 active</span>
-            </div>
-            <div class="alerts-scroll">
-                <div id="alerts-grid" class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"></div>
-            </div>
-        </section>
-
         <footer class="mt-6">
             <section id="status-bar" class="glass-panel border-l-2 border-l-[var(--accent)] px-3 py-2 text-[10px] uppercase">
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -399,6 +399,7 @@
                     <span class="text-[var(--muted)]">Msgs/s: <span id="msgs-sec" class="metric-value">0</span></span>
                     <span class="text-[var(--muted)]">Loop: <span id="loop-latency" class="metric-value">0</span>ms</span>
                     <span class="text-[var(--muted)]">Uptime: <span id="uptime" class="metric-value">0</span>s</span>
+                    <button id="sound-toggle" class="neo-btn px-3 py-2 text-[10px] font-bold" type="button">sound off</button>
                     <a class="neo-btn px-3 py-2 text-[10px] font-bold" href="/health-report" target="_blank" rel="noopener">health</a>
                     <a class="neo-btn px-3 py-2 text-[10px] font-bold" href="/trader-description" target="_blank" rel="noopener">description</a>
                     <a class="neo-btn px-3 py-2 text-[10px] font-bold" href="https://t.me/scannerbb_bot" target="_blank" rel="noopener">TLG_BOT</a>
@@ -451,6 +452,7 @@
         const loadingAlert = document.getElementById('loading-alert');
         const bootProgressFill = document.getElementById('boot-progress-fill');
         const bootProgressLabel = document.getElementById('boot-progress-label');
+        const soundToggle = document.getElementById('sound-toggle');
         const alertCards = {}; // Store cards by symbol
         const statEventCards = {};
         const liquidationAlertCards = {};
@@ -464,10 +466,13 @@
         const dashboardStartedAtMs = Date.now();
         const seenHighAlertKeys = new Set();
         const seenSignalKeys = new Set();
+        const seenLiquidationAlertKeys = new Set();
         let lastStatusRender = 0;
         let hasInitialData = false;
         let bootProgress = 0;
         let sharedAudioContext = null;
+        let audioUnlocked = false;
+        let soundEnabled = localStorage.getItem('dashboardSoundEnabled') !== 'false';
         const heartbeatHealthySeconds = 120;
         const bootProgressTimer = setInterval(() => {
             if (hasInitialData) return;
@@ -490,27 +495,59 @@
             if (!sharedAudioContext) {
                 sharedAudioContext = new (window.AudioContext || window.webkitAudioContext)();
             }
-            if (sharedAudioContext.state === 'suspended') {
-                sharedAudioContext.resume().catch(error => console.debug('Audio resume unavailable:', error));
-            }
             return sharedAudioContext;
         }
 
-        function unlockDashboardAudio() {
+        function updateSoundToggle() {
+            if (!soundToggle) return;
+            const state = audioUnlocked ? 'on' : 'locked';
+            soundToggle.textContent = soundEnabled ? `sound ${state}` : 'sound off';
+            soundToggle.style.borderColor = soundEnabled && audioUnlocked ? 'var(--success)' : 'var(--border)';
+            soundToggle.style.color = soundEnabled && audioUnlocked ? 'var(--success)' : 'var(--muted)';
+        }
+
+        async function ensureAudioReady() {
             try {
-                getAudioContext();
+                const audioContext = getAudioContext();
+                if (audioContext.state === 'suspended') {
+                    await audioContext.resume();
+                }
+                audioUnlocked = audioContext.state === 'running';
+                updateSoundToggle();
+                return audioUnlocked ? audioContext : null;
             } catch (error) {
                 console.debug('Audio unlock unavailable:', error);
+                audioUnlocked = false;
+                updateSoundToggle();
+                return null;
             }
+        }
+
+        async function unlockDashboardAudio() {
+            await ensureAudioReady();
         }
 
         document.addEventListener('pointerdown', unlockDashboardAudio, { once: true });
         document.addEventListener('keydown', unlockDashboardAudio, { once: true });
 
+        if (soundToggle) {
+            soundToggle.addEventListener('click', async () => {
+                soundEnabled = !soundEnabled;
+                localStorage.setItem('dashboardSoundEnabled', String(soundEnabled));
+                updateSoundToggle();
+                if (soundEnabled) {
+                    await playBeep(1, { force: true });
+                }
+            });
+            updateSoundToggle();
+        }
+
         // Beep sound for high score alerts
-        function playBeep(repeats = 1) {
+        async function playBeep(repeats = 1, options = {}) {
+            if (!soundEnabled && !options.force) return;
             try {
-                const audioContext = getAudioContext();
+                const audioContext = await ensureAudioReady();
+                if (!audioContext) return;
                 for (let i = 0; i < repeats; i++) {
                     const start = audioContext.currentTime + i * 0.22;
                     const oscillator = audioContext.createOscillator();
@@ -529,9 +566,11 @@
             }
         }
 
-        function playStatEventSound() {
+        async function playStatEventSound() {
+            if (!soundEnabled) return;
             try {
-                const audioContext = getAudioContext();
+                const audioContext = await ensureAudioReady();
+                if (!audioContext) return;
                 const now = audioContext.currentTime;
                 const notes = [392, 523.25, 659.25, 987.77, 739.99];
 
@@ -598,11 +637,11 @@
             } else if (isSuperAlert(data)) {
                 processSuperAlert(data, { allowSound: true });
             } else if (isLiquidationAlert(data)) {
-                processLiquidationAlert(data);
+                processLiquidationAlert(data, { allowSound: true });
             } else if (isStatEvent(data)) {
                 processStatEvent(data, { allowSound: true });
             } else {
-                processSignalAlert(data);
+                processSignalAlert(data, { allowSound: true });
             }
         };
 
@@ -684,10 +723,16 @@
             return `${data.symbol}:${data.timestamp}:${data.direction || ''}:${data.change_pct || ''}`;
         }
 
-        function processSignalAlert(data) {
+        function liquidationAlertKey(data) {
+            return `${data.symbol}:${data.timestamp}:${data.status || ''}:${data.total_liq_usd || ''}`;
+        }
+
+        function processSignalAlert(data, options = {}) {
             const { symbol, score, debug } = data;
             if (!symbol) return;
-            seenSignalKeys.add(`${symbol}:${data.timestamp || ''}:${score || ''}`);
+            const key = `${symbol}:${data.timestamp || ''}:${score || ''}`;
+            const isNew = !seenSignalKeys.has(key);
+            seenSignalKeys.add(key);
 
             if (alertCards[symbol]) {
                 updateCard(symbol, data);
@@ -699,6 +744,10 @@
 
             if (debug) {
                 console.log(`Debug for ${symbol}:`, debug);
+            }
+
+            if (isNew && options.allowSound && toNumber(score) >= highAlertScoreThreshold) {
+                playBeep(1);
             }
         }
 
@@ -713,9 +762,16 @@
             }
         }
 
-        function processLiquidationAlert(data) {
+        function processLiquidationAlert(data, options = {}) {
+            const key = liquidationAlertKey(data);
+            const isNew = !seenLiquidationAlertKeys.has(key);
+            seenLiquidationAlertKeys.add(key);
             upsertLiquidationAlert(data);
             hideLoadingAlert();
+
+            if (isNew && options.allowSound) {
+                playBeep(2);
+            }
         }
 
         function processStatEvent(data, options = {}) {
@@ -1007,8 +1063,8 @@
         setInterval(hydrateStatEvents, 15000);
 
         function signalClass(signal) {
-            if (signal === 'BUY') return 'text-[var(--success)]';
-            if (signal === 'SELL') return 'text-[var(--error)]';
+            if (signal === 'BUY' || signal === 'LONG') return 'text-[var(--success)]';
+            if (signal === 'SELL' || signal === 'SHORT') return 'text-[var(--error)]';
             return 'text-[var(--muted)]';
         }
 

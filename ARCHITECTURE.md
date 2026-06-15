@@ -75,7 +75,8 @@ market_context.py     CoinMarketCap context cache
 5. Queue Telegram only for super alerts.
 6. Rollover current minute into Redis history.
 7. Process statistical event detection and outcomes.
-8. Process liquidation statistical events, outcomes, and AI decisions.
+8. Process liquidation statistical events, event outcomes, AI decisions,
+   decision outcomes, and decision performance stats.
 9. Update health metrics.
 
 ## Redis Storage Contract
@@ -197,6 +198,7 @@ Redis spot market context
 Redis liquidation context
 CoinMarketCap quotes context, cached for 300 seconds
 SQLite historical liquidation outcomes
+SQLite historical decision outcomes
 ```
 
 Snapshot owner:
@@ -218,7 +220,8 @@ event_store.py
 ```
 
 Stored context includes liquidation USD, direction, price move, volume ratio,
-orderbook depth, open interest fields when available, and CoinMarketCap fields:
+orderbook depth, open interest fields when available, exhaustion context,
+relative strength versus BTC, and CoinMarketCap fields:
 
 ```text
 market_cap
@@ -227,6 +230,11 @@ volume_24h
 percent_change_24h
 circulating_supply
 market_cap_bucket
+exhaustion_score
+exhaustion_state
+exhaustion_reasons
+relative_strength_value
+relative_strength_state
 ```
 
 Outcome windows:
@@ -238,25 +246,44 @@ Outcome windows:
 Similarity search:
 
 ```text
-strict: same symbol + same direction + same liquidation bucket
-broad:  same direction + liquidation bucket + market cap bucket + volume bucket + OI bucket
+strict: same symbol + direction + liquidation/imbalance/price/volume/OI buckets
+broad:  same direction + liquidation/imbalance/price/volume/OI buckets + market cap bucket
 ```
 
 Decision mapping:
 
 ```text
-SHORT_SQUEEZE continuation   -> BUY
-LONG_FLUSH continuation      -> SELL
-SHORT_SQUEEZE mean reversion -> SELL
-LONG_FLUSH mean reversion    -> BUY
+SHORT_SQUEEZE continuation   -> LONG
+LONG_FLUSH continuation      -> SHORT
+SHORT_SQUEEZE mean reversion -> SHORT
+LONG_FLUSH mean reversion    -> LONG
 low sample / no edge         -> WATCH
 ```
+
+Decision persistence:
+
+```text
+liquidation_decisions
+liquidation_decision_outcomes
+liquidation_decision_stats
+```
+
+Decision outcomes are calculated for `LONG` and `SHORT` decisions on:
+
+```text
+5m, 15m, 30m, 60m, 120m
+```
+
+Performance stats are grouped by signal, mode, confidence, stats mode,
+exhaustion state, relative strength state, and edge-score bucket.
 
 Dashboard/API:
 
 ```text
 /api/liquidation-events/recent
-dashboard Liquidation AI section
+/api/liquidation-decisions/recent
+/api/liquidation-decision/{decision_id}/outcomes
+/api/liquidation-decision-stats
 ```
 
 Telegram:
@@ -433,6 +460,13 @@ GET /api/recent-alerts
 GET /api/recent-telegram-alerts
 GET /api/events/recent
 GET /api/stats
+GET /api/liquidation-events/recent
+GET /api/liquidation-decisions/recent
+GET /api/liquidation-decision/{decision_id}/outcomes
+GET /api/liquidation-decision-stats
+GET /api/liquidation-bursts/recent
+GET /api/liquidation-burst-stats
+GET /api/liquidation-stats
 ```
 
 On startup it subscribes to:

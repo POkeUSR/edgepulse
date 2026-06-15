@@ -27,6 +27,107 @@ class TestEventStoreBurstSchema(unittest.TestCase):
         self.assertIn("liquidation_bursts", tables)
         self.assertIn("liquidation_burst_outcomes", tables)
         self.assertIn("liquidation_burst_stats", tables)
+        self.assertIn("liquidation_decisions", tables)
+        self.assertIn("liquidation_decision_outcomes", tables)
+
+    def test_insert_liquidation_decision(self):
+        now_ms = time.time() * 1000
+        event_id = self.store.insert_liquidation_event(
+            {
+                "symbol": "BTCUSDT",
+                "timestamp_ms": now_ms,
+                "direction": "SHORT_SQUEEZE",
+                "event_price": 100.0,
+                "exhaustion_score": 80,
+                "exhaustion_state": "HIGH",
+                "relative_strength_value": 0.02,
+                "relative_strength_state": "LEADER",
+            }
+        )
+        event = {
+            "id": event_id,
+            "symbol": "BTCUSDT",
+            "timestamp_ms": now_ms,
+            "event_price": 100.0,
+            "exhaustion_score": 80,
+            "exhaustion_state": "HIGH",
+            "relative_strength_value": 0.02,
+            "relative_strength_state": "LEADER",
+        }
+        decision_id = self.store.insert_liquidation_decision(
+            event,
+            {
+                "signal": "LONG",
+                "mode": "CONTINUATION",
+                "confidence": "HIGH",
+                "edge_score": 72.5,
+                "entry_price": 100.0,
+                "expected_window": "60m",
+                "sample_size": 30,
+                "stats_mode": "strict",
+                "continuation_probability": 70,
+                "mean_reversion_probability": 20,
+                "risk_notes": ["test"],
+            },
+        )
+
+        decisions = self.store.get_recent_liquidation_decisions()
+
+        self.assertGreater(decision_id, 0)
+        self.assertEqual(decisions[0]["signal"], "LONG")
+        self.assertEqual(decisions[0]["exhaustion_state"], "HIGH")
+        self.assertEqual(decisions[0]["relative_strength_state"], "LEADER")
+
+    def test_upsert_liquidation_decision_outcome(self):
+        now_ms = time.time() * 1000
+        event_id = self.store.insert_liquidation_event(
+            {
+                "symbol": "BTCUSDT",
+                "timestamp_ms": now_ms,
+                "direction": "SHORT_SQUEEZE",
+                "event_price": 100.0,
+            }
+        )
+        decision_id = self.store.insert_liquidation_decision(
+            {
+                "id": event_id,
+                "symbol": "BTCUSDT",
+                "timestamp_ms": now_ms,
+                "event_price": 100.0,
+            },
+            {
+                "signal": "LONG",
+                "mode": "CONTINUATION",
+                "confidence": "HIGH",
+                "entry_price": 100.0,
+            },
+        )
+
+        self.store.upsert_liquidation_decision_outcome(
+            decision_id,
+            {
+                "decision_id": decision_id,
+                "event_id": event_id,
+                "symbol": "BTCUSDT",
+                "signal": "LONG",
+                "window_minutes": 5,
+                "entry_price": 100.0,
+                "end_price": 102.0,
+                "price_return_pct": 2.0,
+                "return_pct": 2.0,
+                "mfe_pct": 2.5,
+                "mae_pct": -0.5,
+                "outcome_type": "WIN",
+                "completed_at_ms": now_ms,
+                "created_at_ms": now_ms,
+            },
+        )
+
+        outcomes = self.store.get_liquidation_decision_outcomes(decision_id)
+
+        self.assertEqual(len(outcomes), 1)
+        self.assertEqual(outcomes[0]["outcome_type"], "WIN")
+        self.assertEqual(outcomes[0]["window_minutes"], 5)
 
     def test_migration_checksum_matches_raw_prints_to_bursts(self):
         now_ms = time.time() * 1000
