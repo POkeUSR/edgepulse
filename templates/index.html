@@ -348,7 +348,18 @@
             <div id="liquidation-alerts-grid" class="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3"></div>
         </section>
 
-        <section id="liquidation-ai-section" class="mb-6 hidden">
+        <section class="mb-6">
+            <div class="mb-4 flex items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-sm text-white">Statistical Events</h2>
+                    <p class="mt-1 text-[10px] uppercase text-[var(--muted)]">Impulse events enriched with historical edge</p>
+                </div>
+                <span id="stat-event-count" class="terminal-label">0 active</span>
+            </div>
+            <div id="stat-events-grid" class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3"></div>
+        </section>
+
+        <section id="liquidation-ai-section" class="mb-6">
             <div class="mb-4 flex items-center justify-between gap-3">
                 <div>
                     <h2 class="text-sm text-white">Liquidation AI</h2>
@@ -371,20 +382,13 @@
                             <th class="px-2 py-2">Sample</th>
                         </tr>
                     </thead>
-                    <tbody id="liquidation-ai-body" class="divide-y divide-[rgba(255,255,255,0.08)]"></tbody>
+                    <tbody id="liquidation-ai-body" class="divide-y divide-[rgba(255,255,255,0.08)]">
+                        <tr>
+                            <td class="px-2 py-3 text-[var(--muted)]" colspan="9">No liquidation AI events yet.</td>
+                        </tr>
+                    </tbody>
                 </table>
             </div>
-        </section>
-
-        <section class="mb-6">
-            <div class="mb-4 flex items-center justify-between gap-3">
-                <div>
-                    <h2 class="text-sm text-white">Statistical Events</h2>
-                    <p class="mt-1 text-[10px] uppercase text-[var(--muted)]">Impulse events enriched with historical edge</p>
-                </div>
-                <span id="stat-event-count" class="terminal-label">0 active</span>
-            </div>
-            <div id="stat-events-grid" class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3"></div>
         </section>
 
         <footer class="mt-6">
@@ -1160,7 +1164,9 @@
                 if (!response.ok) return;
                 const payload = await response.json();
                 const events = Array.isArray(payload.events) ? payload.events : [];
-                liquidationAiBody.innerHTML = events.map(renderLiquidationAiRow).join('');
+                liquidationAiBody.innerHTML = events.length
+                    ? events.map(renderLiquidationAiRow).join('')
+                    : '<tr><td class="px-2 py-3 text-[var(--muted)]" colspan="9">No liquidation AI events yet.</td></tr>';
                 if (liquidationAiCount) liquidationAiCount.textContent = `${events.length} events`;
             } catch (error) {
                 console.error('Liquidation AI events unavailable:', error);

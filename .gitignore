@@ -1,2 +1,50 @@
+# Local assistant/tooling state
 .aider*
+
+# Environment and secrets
 .env
+.env.*
+!.env.example
+
+# Python caches and build output
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Runtime logs
+*.log
+*.out.log
+*.err.log
+scanner.*.log
+runtime.*.log
+app_run.*.log
+landing_server.*.log
+
+# Local databases and runtime data snapshots
+data/*.db
+data/backups/*.db
+*.sqlite
+*.sqlite3
+
+# Redis/runtime dumps
+dump.rdb
+*.rdb
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
