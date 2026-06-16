@@ -566,6 +566,69 @@
             }
         }
 
+        async function playSuperAlertSound() {
+            if (!soundEnabled) return;
+            try {
+                const audioContext = await ensureAudioReady();
+                if (!audioContext) return;
+                const now = audioContext.currentTime;
+                const notes = [1046.5, 1318.51, 1567.98, 2093];
+
+                notes.forEach((frequency, index) => {
+                    const start = now + index * 0.055;
+                    const oscillator = audioContext.createOscillator();
+                    const gainNode = audioContext.createGain();
+                    oscillator.type = index % 2 === 0 ? 'triangle' : 'sine';
+                    oscillator.frequency.setValueAtTime(frequency * 0.94, start);
+                    oscillator.frequency.exponentialRampToValueAtTime(frequency, start + 0.025);
+                    oscillator.connect(gainNode);
+                    gainNode.connect(audioContext.destination);
+                    gainNode.gain.setValueAtTime(0.001, start);
+                    gainNode.gain.exponentialRampToValueAtTime(0.22, start + 0.008);
+                    gainNode.gain.exponentialRampToValueAtTime(0.001, start + 0.07);
+                    oscillator.start(start);
+                    oscillator.stop(start + 0.075);
+                });
+            } catch (error) {
+                console.debug('Super alert audio unavailable:', error);
+            }
+        }
+
+        async function playLiquidationAlertSound() {
+            if (!soundEnabled) return;
+            try {
+                const audioContext = await ensureAudioReady();
+                if (!audioContext) return;
+                const now = audioContext.currentTime;
+                const pulses = [
+                    { start: 0, frequency: 220, duration: 0.18 },
+                    { start: 0.24, frequency: 146.83, duration: 0.24 },
+                ];
+
+                pulses.forEach(({ start: offset, frequency, duration }) => {
+                    const start = now + offset;
+                    const oscillator = audioContext.createOscillator();
+                    const gainNode = audioContext.createGain();
+                    const filter = audioContext.createBiquadFilter();
+                    oscillator.type = 'sawtooth';
+                    oscillator.frequency.setValueAtTime(frequency * 1.08, start);
+                    oscillator.frequency.exponentialRampToValueAtTime(frequency, start + duration * 0.7);
+                    filter.type = 'lowpass';
+                    filter.frequency.setValueAtTime(700, start);
+                    oscillator.connect(filter);
+                    filter.connect(gainNode);
+                    gainNode.connect(audioContext.destination);
+                    gainNode.gain.setValueAtTime(0.001, start);
+                    gainNode.gain.exponentialRampToValueAtTime(0.2, start + 0.018);
+                    gainNode.gain.exponentialRampToValueAtTime(0.001, start + duration);
+                    oscillator.start(start);
+                    oscillator.stop(start + duration + 0.02);
+                });
+            } catch (error) {
+                console.debug('Liquidation alert audio unavailable:', error);
+            }
+        }
+
         async function playStatEventSound() {
             if (!soundEnabled) return;
             try {
@@ -758,7 +821,7 @@
             hideLoadingAlert();
 
             if (isNew && options.allowSound) {
-                playBeep(3);
+                playSuperAlertSound();
             }
         }
 
@@ -770,7 +833,7 @@
             hideLoadingAlert();
 
             if (isNew && options.allowSound) {
-                playBeep(2);
+                playLiquidationAlertSound();
             }
         }
 
