@@ -1,9 +1,95 @@
-# Bybit Spot Scanner
+# EdgePulse
 
-Real-time Bybit spot market scanner with Redis-backed live state, rolling market
-history, minute-based signal scoring, independent super alerts, a statistical
-event edge layer, Telegram delivery for high-priority moves, and a FastAPI web
-dashboard.
+AI strategy agent for crypto markets.
+
+BNB Hack submission target:
+
+```text
+Track 2: Strategy Skills
+```
+
+EdgePulse monitors 100 crypto pairs in real time, detects price impulses, volume
+confirmation, liquidation pressure, and historical outcomes, then returns
+transparent strategy decisions:
+
+```text
+LONG
+SHORT
+WATCH
+```
+
+The current implementation is a decision-support and strategy layer. It does
+not execute trades on-chain yet. The Track 1 roadmap is to connect approved
+decisions to Trust Wallet Agent Kit for local signing and BNB Chain execution
+with strict risk limits.
+
+## BNB Hack Positioning
+
+EdgePulse is designed as a CoinMarketCap-powered Strategy Skill:
+
+```text
+market data in -> explainable strategy decision out
+```
+
+The agent does not blindly trade on one indicator. It combines:
+
+- price impulse;
+- volume confirmation;
+- liquidation pressure;
+- historical event outcomes;
+- confidence and sample-size checks.
+
+If the evidence is weak, the strategy returns:
+
+```text
+WATCH
+```
+
+This is intentional risk management. Refusing to trade when the historical
+sample is too small is part of the strategy.
+
+## Demo
+
+Start demo mode:
+
+```bash
+DEMO_MODE=true .venv/bin/python scripts/seed_demo_data.py --reset
+DEMO_MODE=true .venv/bin/python -u main.py
+```
+
+Open:
+
+```text
+http://localhost:8020
+```
+
+Check readiness:
+
+```bash
+.venv/bin/python scripts/demo_check.py
+```
+
+Expected result:
+
+```text
+READY: demo dashboard is ready for presentation.
+```
+
+Demo documents:
+
+```text
+DEMO.md            runbook for the presentation demo
+PITCH.md           hackathon pitch and video script
+STRATEGY_SPEC.md   Track 2 strategy specification
+ARCHITECTURE.md    runtime architecture
+```
+
+## Original Runtime Scope
+
+EdgePulse is built on a real-time Bybit spot market scanner with Redis-backed
+live state, rolling market history, minute-based signal scoring, independent
+super alerts, a statistical event edge layer, Telegram delivery for
+high-priority moves, and a FastAPI web dashboard.
 
 ## Current Runtime
 
@@ -16,7 +102,7 @@ python -u main.py
 Dashboard:
 
 ```text
-http://localhost:8000
+http://localhost:8020
 ```
 
 Do not use `app.py` or `scanner.py` as the production runner. Those files are
