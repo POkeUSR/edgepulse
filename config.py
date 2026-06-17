@@ -112,6 +112,7 @@ SYMBOLS = [
 
 # Web Server Settings
 WEB_PORT = int(os.getenv("WEB_PORT", 8020))
+DEMO_MODE = os.getenv("DEMO_MODE", "false").lower() == "true"
 
 # Redis Connection Settings
 REDIS_HOST = os.getenv("REDIS_HOST", "localhost")

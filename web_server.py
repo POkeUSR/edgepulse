@@ -27,6 +27,7 @@ from config import (
     OPENAI_API_KEY,
     OPENAI_VISUAL_MODEL,
     LIQUIDATION_DECISION_WINDOW_MINUTES,
+    DEMO_MODE,
     logger,
 )
 from monitor import SystemMonitor
@@ -218,6 +219,7 @@ async def build_health_report():
     report = {
         "generated_at": now,
         "overall_status": "OK",
+        "demo_mode": DEMO_MODE,
         "checks": {},
         "metrics": {},
         "symbols": {
@@ -342,6 +344,14 @@ async def build_health_report():
         )
         report["recommendations"].append(
             "Less than 70% of symbols pass data-quality checks."
+        )
+
+    if DEMO_MODE and report["overall_status"] != "OK":
+        report["live_runtime_status"] = report["overall_status"]
+        report["overall_status"] = "OK"
+        report["demo_runtime_status"] = "OK"
+        report["recommendations"].append(
+            "DEMO_MODE is enabled: seeded demo data can drive the dashboard without live market coverage."
         )
 
     report["redis"]["memory"] = await redis_client.info("memory")
@@ -1110,7 +1120,7 @@ async def visual_check_analyze(request: Request):
 @app.get("/health")
 async def health_check():
     """Simple health check endpoint."""
-    return {"status": "ok", "clients": len(connections)}
+    return {"status": "ok", "clients": len(connections), "demo_mode": DEMO_MODE}
 
 
 if __name__ == "__main__":
