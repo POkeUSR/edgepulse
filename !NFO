@@ -3,3 +3,21 @@
 APP_CONTEXT.md ARCHITECTURE.md README.md 
 
  .venv/bin/python -u main.py
+
+
+
+ ## DEMO MODE
+
+ 
+  2. Запусти заново в demo mode:
+
+  cd /home/alex/dev/liquidator
+  DEMO_MODE=true .venv/bin/python scripts/seed_demo_data.py --reset
+  DEMO_MODE=true .venv/bin/python -u main.py
+
+  ЗАПУСК БЕЗ ДЕМО
+
+  2. Запусти без DEMO_MODE=true:
+
+  cd /home/alex/dev/liquidator
+  .venv/bin/python -u main.py

@@ -1226,7 +1226,8 @@ class EventStore:
         now_ms = time.time() * 1000
         payload = {field: outcome.get(field) for field in LIQUIDATION_BURST_OUTCOME_FIELDS}
         payload["burst_id"] = burst_id
-        payload.setdefault("created_at_ms", now_ms)
+        if payload.get("created_at_ms") is None:
+            payload["created_at_ms"] = now_ms
         fields = list(payload.keys())
         identity = {"burst_id", "window_minutes"}
         update_fields = [field for field in fields if field not in identity]

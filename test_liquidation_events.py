@@ -6,6 +6,7 @@ from pathlib import Path
 from event_store import EventStore
 from liquidation_events import (
     LiquidationBurstAggregator,
+    LiquidationBurstStatsEngine,
     LiquidationDecisionOutcomeTracker,
     LiquidationEventDetector,
     LiquidationOutcomeTracker,
@@ -44,6 +45,47 @@ class TestLiquidationEvents(unittest.TestCase):
 
     def tearDown(self):
         self.tmpdir.cleanup()
+
+    def test_liquidation_burst_stats_rebuild_handles_sqlite_rows(self):
+        now_ms = time.time() * 1000
+        burst_id = self.store.insert_liquidation_burst(
+            {
+                "symbol": "BTCUSDT",
+                "direction": "SHORT_SQUEEZE",
+                "position_side": "Sell",
+                "burst_start_ts_ms": now_ms - 60_000,
+                "burst_end_ts_ms": now_ms,
+                "duration_ms": 60_000,
+                "event_count": 3,
+                "total_liq_usd": 100_000,
+                "max_single_liq_usd": 50_000,
+                "vwap_liq_price": 100.0,
+                "price_at_start": 99.0,
+                "price_at_end": 101.0,
+                "price_change_during_burst_pct": 2.0,
+                "event_price": 101.0,
+                "status": "COMPLETED",
+            }
+        )
+        self.store.upsert_liquidation_burst_outcome(
+            burst_id,
+            {
+                "symbol": "BTCUSDT",
+                "window_minutes": 5,
+                "entry_price": 101.0,
+                "end_price": 103.0,
+                "return_pct": 1.98,
+                "mfe_pct": 2.2,
+                "mae_pct": -0.4,
+                "outcome_type": "CONTINUATION",
+                "completed_at_ms": now_ms,
+                "created_at_ms": now_ms,
+            },
+        )
+
+        groups = LiquidationBurstStatsEngine(self.store).rebuild()
+
+        self.assertGreater(groups, 0)
 
     def test_detector_creates_short_squeeze_event_and_blocks_duplicate(self):
         detector = LiquidationEventDetector(self.store)

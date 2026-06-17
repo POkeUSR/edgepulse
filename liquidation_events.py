@@ -811,6 +811,14 @@ class LiquidationBurstStatsEngine:
         self.store = store
 
     @staticmethod
+    def row_get(row: Any, key: str, default: Any = None) -> Any:
+        if hasattr(row, "get"):
+            return row.get(key, default)
+        if hasattr(row, "keys") and key in row.keys():
+            return row[key]
+        return default
+
+    @staticmethod
     def confidence(sample_size: int) -> str:
         if sample_size >= 100:
             return "STRONG"
@@ -867,8 +875,8 @@ class LiquidationBurstStatsEngine:
         for row in rows:
             key = (
                 row["direction"],
-                row.get("volume_bucket") or "unknown",
-                row.get("market_regime") or "unknown",
+                self.row_get(row, "volume_bucket") or "unknown",
+                self.row_get(row, "market_regime") or "unknown",
             )
             groups.setdefault(key, []).append(row)
 

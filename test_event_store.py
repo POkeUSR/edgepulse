@@ -78,6 +78,43 @@ class TestEventStoreBurstSchema(unittest.TestCase):
         self.assertEqual(decisions[0]["exhaustion_state"], "HIGH")
         self.assertEqual(decisions[0]["relative_strength_state"], "LEADER")
 
+    def test_upsert_liquidation_burst_outcome_defaults_created_at(self):
+        now_ms = time.time() * 1000
+        burst_id = self.store.insert_liquidation_burst(
+            {
+                "symbol": "BTCUSDT",
+                "direction": "SHORT_SQUEEZE",
+                "position_side": "Sell",
+                "burst_start_ts_ms": now_ms - 60_000,
+                "burst_end_ts_ms": now_ms,
+                "duration_ms": 60_000,
+                "event_count": 3,
+                "total_liq_usd": 100_000,
+                "max_single_liq_usd": 50_000,
+                "event_price": 100.0,
+            }
+        )
+
+        self.store.upsert_liquidation_burst_outcome(
+            burst_id,
+            {
+                "symbol": "BTCUSDT",
+                "window_minutes": 5,
+                "entry_price": 100.0,
+                "end_price": 102.0,
+                "return_pct": 2.0,
+                "mfe_pct": 2.5,
+                "mae_pct": -0.5,
+                "outcome_type": "CONTINUATION",
+                "completed_at_ms": now_ms,
+            },
+        )
+
+        outcomes = self.store.get_liquidation_burst_outcomes(burst_id)
+
+        self.assertEqual(len(outcomes), 1)
+        self.assertIsNotNone(outcomes[0]["created_at_ms"])
+
     def test_upsert_liquidation_decision_outcome(self):
         now_ms = time.time() * 1000
         event_id = self.store.insert_liquidation_event(
