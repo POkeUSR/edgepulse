@@ -10,7 +10,7 @@ import redis
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from config import (
+from config import (  # noqa: E402
     EVENT_DB_PATH,
     HISTORY_LIMIT_MINUTES,
     REDIS_DB,
@@ -18,8 +18,7 @@ from config import (
     REDIS_PASSWORD,
     REDIS_PORT,
 )
-from event_store import EventStore
-
+from event_store import EventStore  # noqa: E402
 
 DEMO_SYMBOLS = ("XRPUSDT", "SOLUSDT", "DOGEUSDT", "SUIUSDT", "PEPEUSDT")
 
@@ -69,7 +68,9 @@ def seed_redis_history(client: redis.Redis, timestamp_ms: int) -> None:
         ]
         highs = [round(price * 1.002, 8) for price in prices]
         lows = [round(price * 0.998, 8) for price in prices]
-        quote_volumes = [round(price * volume, 4) for price, volume in zip(prices, volumes)]
+        quote_volumes = [
+            round(price * volume, 4) for price, volume in zip(prices, volumes)
+        ]
         open_interests = [
             round(1_000_000 + index * 4_250 + abs(change_pct) * 25_000, 4)
             for index in range(points)
@@ -221,7 +222,9 @@ def reset_sqlite_demo_rows(store: EventStore) -> None:
 
         if event_ids:
             ids = ",".join("?" for _ in event_ids)
-            conn.execute(f"DELETE FROM event_outcomes WHERE event_id IN ({ids})", event_ids)
+            conn.execute(
+                f"DELETE FROM event_outcomes WHERE event_id IN ({ids})", event_ids
+            )
             conn.execute(f"DELETE FROM events WHERE id IN ({ids})", event_ids)
         if decision_ids:
             ids = ",".join("?" for _ in decision_ids)
@@ -229,24 +232,72 @@ def reset_sqlite_demo_rows(store: EventStore) -> None:
                 f"DELETE FROM liquidation_decision_outcomes WHERE decision_id IN ({ids})",
                 decision_ids,
             )
-            conn.execute(f"DELETE FROM liquidation_decisions WHERE id IN ({ids})", decision_ids)
+            conn.execute(
+                f"DELETE FROM liquidation_decisions WHERE id IN ({ids})", decision_ids
+            )
         if liq_event_ids:
             ids = ",".join("?" for _ in liq_event_ids)
             conn.execute(
                 f"DELETE FROM liquidation_event_outcomes WHERE event_id IN ({ids})",
                 liq_event_ids,
             )
-            conn.execute(f"DELETE FROM liquidation_events WHERE id IN ({ids})", liq_event_ids)
+            conn.execute(
+                f"DELETE FROM liquidation_events WHERE id IN ({ids})", liq_event_ids
+            )
 
 
 def seed_statistical_events(store: EventStore, timestamp_ms: int) -> None:
     events = [
-        ("XRPUSDT", "UP_IMPULSE", 0.6421, 2.4, 6.1, 8.4, "high", "above", "rising", "breakout"),
-        ("SUIUSDT", "DOWN_IMPULSE", 2.995, -2.2, -5.8, -7.1, "high", "below", "rising", "breakdown"),
-        ("PEPEUSDT", "UP_IMPULSE", 0.000012, 3.1, 7.2, 9.6, "extreme", "above", "flat", "breakout"),
+        (
+            "XRPUSDT",
+            "UP_IMPULSE",
+            0.6421,
+            2.4,
+            6.1,
+            8.4,
+            "high",
+            "above",
+            "rising",
+            "breakout",
+        ),
+        (
+            "SUIUSDT",
+            "DOWN_IMPULSE",
+            2.995,
+            -2.2,
+            -5.8,
+            -7.1,
+            "high",
+            "below",
+            "rising",
+            "breakdown",
+        ),
+        (
+            "PEPEUSDT",
+            "UP_IMPULSE",
+            0.000012,
+            3.1,
+            7.2,
+            9.6,
+            "extreme",
+            "above",
+            "flat",
+            "breakout",
+        ),
     ]
     for index, item in enumerate(events):
-        symbol, direction, price, move_5m, move_15m, move_30m, volume_bucket, vwap_bucket, oi_bucket, regime = item
+        (
+            symbol,
+            direction,
+            price,
+            move_5m,
+            move_15m,
+            move_30m,
+            volume_bucket,
+            vwap_bucket,
+            oi_bucket,
+            regime,
+        ) = item
         event_ts = timestamp_ms - (index + 2) * 12 * 60_000
         event_id = store.insert_event(
             {
@@ -366,7 +417,16 @@ def seed_liquidation_ai(store: EventStore, timestamp_ms: int) -> None:
         ("XRPUSDT", "SHORT_SQUEEZE", 0.6421, 22_000, 98_000, "WATCH", 54, 33),
     ]
     event_rows = []
-    for index, (symbol, direction, price, long_liq, short_liq, signal, cont, mr) in enumerate(events):
+    for index, (
+        symbol,
+        direction,
+        price,
+        long_liq,
+        short_liq,
+        signal,
+        cont,
+        mr,
+    ) in enumerate(events):
         total_liq = long_liq + short_liq
         event_ts = timestamp_ms - (index + 1) * 8 * 60_000
         event_id = store.insert_liquidation_event(
@@ -381,7 +441,9 @@ def seed_liquidation_ai(store: EventStore, timestamp_ms: int) -> None:
                 "long_liq_usd_5m": long_liq,
                 "short_liq_usd_5m": short_liq,
                 "total_liq_usd_5m": total_liq,
-                "liq_imbalance_ratio": round(max(long_liq, short_liq) / max(min(long_liq, short_liq), 1), 2),
+                "liq_imbalance_ratio": round(
+                    max(long_liq, short_liq) / max(min(long_liq, short_liq), 1), 2
+                ),
                 "liq_event_count_5m": 34 + index * 7,
                 "bid_depth": 1_800_000,
                 "ask_depth": 1_650_000,
@@ -403,8 +465,12 @@ def seed_liquidation_ai(store: EventStore, timestamp_ms: int) -> None:
                 "exhaustion_score": 22 if signal != "WATCH" else 54,
                 "exhaustion_state": "LOW" if signal != "WATCH" else "MEDIUM",
                 "exhaustion_reasons": json.dumps(["fresh_impulse", "depth_available"]),
-                "relative_strength_value": 1.35 if direction == "SHORT_SQUEEZE" else -1.18,
-                "relative_strength_state": "STRONG" if direction == "SHORT_SQUEEZE" else "WEAK",
+                "relative_strength_value": (
+                    1.35 if direction == "SHORT_SQUEEZE" else -1.18
+                ),
+                "relative_strength_state": (
+                    "STRONG" if direction == "SHORT_SQUEEZE" else "WEAK"
+                ),
                 "status": "COMPLETED",
             }
         )
@@ -581,7 +647,9 @@ def seed_demo(reset: bool) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Seed dashboard data for hackathon demo mode.")
+    parser = argparse.ArgumentParser(
+        description="Seed dashboard data for hackathon demo mode."
+    )
     parser.add_argument(
         "--reset",
         action="store_true",

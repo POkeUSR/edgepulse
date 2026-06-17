@@ -38,9 +38,7 @@ class TestBybitDataStream(unittest.TestCase):
         with patch("data_stream.asyncio.sleep", new_callable=AsyncMock):
             await self.streamer.subscribe_liquidation_topics(mock_websocket)
 
-        sent_payloads = [
-            call.args[0] for call in mock_websocket.send.await_args_list
-        ]
+        sent_payloads = [call.args[0] for call in mock_websocket.send.await_args_list]
         self.assertEqual(len(sent_payloads), 2)
         self.assertIn('"allLiquidation.BTCUSDT"', sent_payloads[0])
         self.assertIn('"allLiquidation.SOLUSDT"', sent_payloads[1])
@@ -75,7 +73,9 @@ class TestBybitDataStream(unittest.TestCase):
         self.assertEqual(args[4], 1234567890000.0)
         self.assertEqual(self.streamer.liquidation_message_count, 1)
         self.streamer.event_store.insert_raw_liquidation_print.assert_called_once()
-        raw_print = self.streamer.event_store.insert_raw_liquidation_print.call_args.args[0]
+        raw_print = (
+            self.streamer.event_store.insert_raw_liquidation_print.call_args.args[0]
+        )
         self.assertEqual(raw_print["symbol"], "SOLUSDT")
         self.assertEqual(raw_print["position_side"], "Sell")
         self.assertEqual(raw_print["direction"], "SHORT_SQUEEZE")
@@ -98,7 +98,9 @@ class TestBybitDataStream(unittest.TestCase):
 
         self.streamer.persist_closed_liquidation_bursts([burst])
 
-        self.streamer.event_store.insert_liquidation_burst.assert_called_once_with(burst)
+        self.streamer.event_store.insert_liquidation_burst.assert_called_once_with(
+            burst
+        )
         self.streamer.liquidation_burst_aggregator.mark_persisted.assert_called_once_with(
             burst, 42
         )

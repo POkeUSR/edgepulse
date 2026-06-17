@@ -88,9 +88,15 @@ class CryptoScanner:
         self.liquidation_event_detector = LiquidationEventDetector(self.event_store)
         self.liquidation_outcome_tracker = LiquidationOutcomeTracker(self.event_store)
         self.liquidation_stats_engine = LiquidationStatsEngine(self.event_store)
-        self.liquidation_decision_outcome_tracker = LiquidationDecisionOutcomeTracker(self.event_store)
-        self.liquidation_burst_outcome_tracker = LiquidationBurstOutcomeTracker(self.event_store)
-        self.liquidation_burst_stats_engine = LiquidationBurstStatsEngine(self.event_store)
+        self.liquidation_decision_outcome_tracker = LiquidationDecisionOutcomeTracker(
+            self.event_store
+        )
+        self.liquidation_burst_outcome_tracker = LiquidationBurstOutcomeTracker(
+            self.event_store
+        )
+        self.liquidation_burst_stats_engine = LiquidationBurstStatsEngine(
+            self.event_store
+        )
         self.market_context = CoinMarketCapContext(self.redis_pub)
         self.running = True
         self.telegram_queue = asyncio.Queue(maxsize=1000)
@@ -290,7 +296,9 @@ class CryptoScanner:
             self.telegram_queue.put_nowait({"message": message, "alert": alert})
             logger.info(f"Queued Telegram liquidation AI alert for {symbol}")
         except asyncio.QueueFull:
-            logger.error(f"Telegram queue full, dropped liquidation AI alert for {symbol}")
+            logger.error(
+                f"Telegram queue full, dropped liquidation AI alert for {symbol}"
+            )
 
     async def store_signal_analytics(self, alert: dict):
         if alert.get("type") in {"super_alert", "liquidation_alert"}:
@@ -474,9 +482,9 @@ class CryptoScanner:
                     "z_score": round(z_score, 2) if z_score else None,
                     "squeeze": int(squeeze),
                     "absorption": absorption,
-                    "relative_strength": round(rel_strength, 4)
-                    if rel_strength
-                    else None,
+                    "relative_strength": (
+                        round(rel_strength, 4) if rel_strength else None
+                    ),
                 },
                 "filter_status": [
                     int(wash_filter_passed),
@@ -505,7 +513,10 @@ class CryptoScanner:
                         self.intelligence.enrich(result, context, btc_context)
                     )
 
-                if SUPER_ALERT_ENABLED and self.scan_cycle_count >= SUPER_ALERT_WARMUP_CYCLES:
+                if (
+                    SUPER_ALERT_ENABLED
+                    and self.scan_cycle_count >= SUPER_ALERT_WARMUP_CYCLES
+                ):
                     try:
                         super_alert = await check_super_alert(
                             self.storage,
@@ -591,7 +602,9 @@ class CryptoScanner:
                 event = self.event_detector.maybe_create_event(symbol, context)
                 if event:
                     created += 1
-                    await self.redis_pub.publish("statistical_events", json.dumps(event))
+                    await self.redis_pub.publish(
+                        "statistical_events", json.dumps(event)
+                    )
             except Exception:
                 logger.exception(f"Statistical event detection failed for {symbol}")
 
@@ -642,9 +655,12 @@ class CryptoScanner:
                 )
                 if event:
                     created += 1
-                    stats = self.event_store.get_liquidation_similarity_stats(
-                        event, LIQUIDATION_DECISION_WINDOW_MINUTES
-                    ) or {}
+                    stats = (
+                        self.event_store.get_liquidation_similarity_stats(
+                            event, LIQUIDATION_DECISION_WINDOW_MINUTES
+                        )
+                        or {}
+                    )
                     decision = decide_liquidation_signal(event, stats)
                     self.event_store.insert_liquidation_decision(event, decision)
                     if (
@@ -685,7 +701,9 @@ class CryptoScanner:
         for burst in self.event_store.get_pending_liquidation_bursts():
             try:
                 context = await self.storage.get_context(burst["symbol"])
-                if self.liquidation_burst_outcome_tracker.process_burst_outcomes(burst, context):
+                if self.liquidation_burst_outcome_tracker.process_burst_outcomes(
+                    burst, context
+                ):
                     burst_completed += 1
             except Exception:
                 logger.exception(

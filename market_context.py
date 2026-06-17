@@ -6,7 +6,6 @@ import aiohttp
 
 from config import CMC_API_KEY, CMC_CONTEXT_ENABLED, CMC_CONTEXT_TTL_SECONDS, logger
 
-
 STABLE_SUFFIXES = ("USDT", "USDC", "USD", "BTC", "ETH")
 
 

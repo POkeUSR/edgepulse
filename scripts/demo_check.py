@@ -20,7 +20,6 @@ from config import (  # noqa: E402
     WEB_PORT,
 )
 
-
 DEMO_SYMBOLS = {"XRPUSDT", "SOLUSDT", "DOGEUSDT", "SUIUSDT", "PEPEUSDT"}
 
 
@@ -137,7 +136,9 @@ def check_http() -> bool:
     if health.get("demo_mode") is True:
         ok("/health reports demo_mode=true")
     else:
-        fail("/health does not report demo_mode=true; restart with DEMO_MODE=true for presentation")
+        fail(
+            "/health does not report demo_mode=true; restart with DEMO_MODE=true for presentation"
+        )
         all_ok = False
 
     try:

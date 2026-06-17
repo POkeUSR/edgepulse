@@ -18,8 +18,7 @@ def make_context(prices, volumes=None, current_price=None, timestamps=None):
     volumes = volumes or [10.0 for _ in prices]
     now_ms = time.time() * 1000
     timestamps = timestamps or [
-        now_ms - (len(prices) - index - 1) * 60_000
-        for index in range(len(prices))
+        now_ms - (len(prices) - index - 1) * 60_000 for index in range(len(prices))
     ]
     return {
         "realtime": {
@@ -141,7 +140,7 @@ class TestLiquidationEvents(unittest.TestCase):
 
     def test_outcome_tracker_completes_short_squeeze(self):
         event_timestamp_ms = time.time() * 1000 - 121 * 60_000
-        event_id = self.store.insert_liquidation_event(
+        self.store.insert_liquidation_event(
             {
                 "symbol": "TESTUSDT",
                 "timestamp_ms": event_timestamp_ms,

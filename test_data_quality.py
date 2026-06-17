@@ -8,8 +8,7 @@ def make_context(now_ms, prices=None, volumes=None, timestamps=None, last_update
     prices = prices or [100.0, 101.0, 102.0]
     volumes = volumes or [10.0 for _ in prices]
     timestamps = timestamps or [
-        now_ms - (len(prices) - index - 1) * 60_000
-        for index in range(len(prices))
+        now_ms - (len(prices) - index - 1) * 60_000 for index in range(len(prices))
     ]
     return {
         "realtime": {
@@ -51,10 +50,7 @@ class TestDataQuality(unittest.TestCase):
     def test_ignores_old_gap_outside_recent_window(self):
         now_ms = time.time() * 1000
         timestamps = [now_ms - 20 * 60_000, now_ms - 16 * 60_000]
-        timestamps.extend(
-            now_ms - (9 - index) * 60_000
-            for index in range(10)
-        )
+        timestamps.extend(now_ms - (9 - index) * 60_000 for index in range(10))
         prices = [100.0 + index for index in range(len(timestamps))]
         report = assess_context_quality(
             "TESTUSDT",

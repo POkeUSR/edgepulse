@@ -3,11 +3,9 @@ from typing import Any, Dict, List, Optional
 from config import (
     LIQUIDATION_AI_CONTINUATION_THRESHOLD,
     LIQUIDATION_AI_EDGE_RATIO_MIN,
-    LIQUIDATION_AI_HIGH_CONF_MIN_USD,
     LIQUIDATION_AI_MAX_DEPTH_DROP_PCT,
     LIQUIDATION_AI_MAX_SPREAD_PCT,
     LIQUIDATION_AI_MEAN_REVERSION_THRESHOLD,
-    LIQUIDATION_AI_WIN_RATE_THRESHOLD,
 )
 
 
@@ -22,21 +20,26 @@ def _safe_float(value: Any, default: float = 0.0) -> float:
 
 def _collect_warnings(event: Dict[str, Any], stats: Dict[str, Any]) -> List[str]:
     warnings = []
-    sample_size = int(stats.get("sample_size") or 0)
     avg_mae = _safe_float(stats.get("avg_mae_pct"))
     avg_return = _safe_float(stats.get("avg_return_pct"))
 
     edge = abs(avg_return) / abs(avg_mae) if abs(avg_mae) > 1e-6 else 0
     if edge < LIQUIDATION_AI_EDGE_RATIO_MIN:
-        warnings.append(f"Edge ratio {edge:.2f} below minimum {LIQUIDATION_AI_EDGE_RATIO_MIN}")
+        warnings.append(
+            f"Edge ratio {edge:.2f} below minimum {LIQUIDATION_AI_EDGE_RATIO_MIN}"
+        )
 
     spread = _safe_float(event.get("spread_pct"))
     if spread and spread > LIQUIDATION_AI_MAX_SPREAD_PCT:
-        warnings.append(f"Spread {spread:.2f}% exceeds limit {LIQUIDATION_AI_MAX_SPREAD_PCT}%")
+        warnings.append(
+            f"Spread {spread:.2f}% exceeds limit {LIQUIDATION_AI_MAX_SPREAD_PCT}%"
+        )
 
     depth_drop = _safe_float(event.get("depth_drop_pct"))
     if depth_drop and depth_drop > LIQUIDATION_AI_MAX_DEPTH_DROP_PCT:
-        warnings.append(f"Depth drop {depth_drop:.1f}% exceeds limit {LIQUIDATION_AI_MAX_DEPTH_DROP_PCT}%")
+        warnings.append(
+            f"Depth drop {depth_drop:.1f}% exceeds limit {LIQUIDATION_AI_MAX_DEPTH_DROP_PCT}%"
+        )
 
     return warnings
 
@@ -71,8 +74,12 @@ def _reward_risk(stats: Dict[str, Any]) -> float:
     explicit = _safe_float(stats.get("expected_reward_risk"))
     if explicit > 0:
         return explicit
-    favorable = abs(_safe_float(stats.get("avg_max_favorable_60m") or stats.get("avg_mfe_pct")))
-    adverse = abs(_safe_float(stats.get("avg_max_adverse_60m") or stats.get("avg_mae_pct")))
+    favorable = abs(
+        _safe_float(stats.get("avg_max_favorable_60m") or stats.get("avg_mfe_pct"))
+    )
+    adverse = abs(
+        _safe_float(stats.get("avg_max_adverse_60m") or stats.get("avg_mae_pct"))
+    )
     if adverse <= 1e-6:
         return 0.0
     return favorable / adverse
@@ -85,7 +92,9 @@ def _edge_ratio(stats: Dict[str, Any]) -> float:
     median_return = abs(
         _safe_float(stats.get("median_return_60m") or stats.get("median_return_pct"))
     )
-    adverse = abs(_safe_float(stats.get("avg_max_adverse_60m") or stats.get("avg_mae_pct")))
+    adverse = abs(
+        _safe_float(stats.get("avg_max_adverse_60m") or stats.get("avg_mae_pct"))
+    )
     if adverse <= 1e-6:
         return 0.0
     return median_return / adverse
@@ -116,7 +125,9 @@ def _build_decision(
         "sample_size": int(stats.get("sample_size") or 0),
         "stats_mode": stats.get("stats_mode"),
         "continuation_probability": _safe_float(stats.get("continuation_probability")),
-        "mean_reversion_probability": _safe_float(stats.get("mean_reversion_probability")),
+        "mean_reversion_probability": _safe_float(
+            stats.get("mean_reversion_probability")
+        ),
         "median_return_60m": _safe_float(
             stats.get("median_return_60m") or stats.get("median_return_pct")
         ),
@@ -186,8 +197,12 @@ def decide_liquidation_signal(
         median_return = _safe_float(
             stats.get("median_return_60m") or stats.get("median_return_pct")
         )
-        if median_return and not _expected_return_sign_ok(direction, mode, median_return):
-            risk_notes.append("Median return direction conflicts with continuation mode")
+        if median_return and not _expected_return_sign_ok(
+            direction, mode, median_return
+        ):
+            risk_notes.append(
+                "Median return direction conflicts with continuation mode"
+            )
         if not risk_notes:
             reason = f"Continuation probability {continuation:.2f}% with acceptable risk profile."
         else:
@@ -208,8 +223,12 @@ def decide_liquidation_signal(
         median_return = _safe_float(
             stats.get("median_return_60m") or stats.get("median_return_pct")
         )
-        if median_return and not _expected_return_sign_ok(direction, mode, median_return):
-            risk_notes.append("Median return direction conflicts with mean reversion mode")
+        if median_return and not _expected_return_sign_ok(
+            direction, mode, median_return
+        ):
+            risk_notes.append(
+                "Median return direction conflicts with mean reversion mode"
+            )
         if not risk_notes:
             reason = f"Mean reversion probability {mean_reversion:.2f}% with acceptable risk profile."
         else:
@@ -222,7 +241,9 @@ def decide_liquidation_signal(
         confidence = "LOW"
 
     probability_edge = max(0.0, probability - 50)
-    edge_score = probability_edge + min(25.0, edge_ratio * 10) + min(25.0, reward_risk * 5)
+    edge_score = (
+        probability_edge + min(25.0, edge_ratio * 10) + min(25.0, reward_risk * 5)
+    )
     if stats.get("stats_mode") == "strict":
         edge_score += 5
 

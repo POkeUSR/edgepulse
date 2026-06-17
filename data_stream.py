@@ -17,7 +17,6 @@ from liquidation_events import LiquidationBurstAggregator
 from storage import RedisStorage
 from monitor import SystemMonitor
 
-
 BYBIT_LINEAR_INSTRUMENTS_URL = "https://api.bybit.com/v5/market/instruments-info"
 
 
@@ -205,7 +204,9 @@ class BybitDataStream:
             position_side = str(event.get("S") or "").capitalize()
             price = float(event.get("p") or 0)
             quantity = float(event.get("v") or 0)
-            timestamp_ms = float(event.get("T") or event.get("ts") or time.time() * 1000)
+            timestamp_ms = float(
+                event.get("T") or event.get("ts") or time.time() * 1000
+            )
             if position_side not in {"Buy", "Sell"} or price <= 0 or quantity <= 0:
                 logger.debug(f"Skipped malformed liquidation event: {event}")
                 continue

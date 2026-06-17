@@ -37,9 +37,7 @@ class HistoryLoader:
     async def fetch_and_store_history(self, symbol: str):
         """Fetch recent 1m OHLCV data and store it in Redis."""
         try:
-            ohlcv = self.exchange.fetch_ohlcv(
-                symbol, "1m", limit=HISTORY_LIMIT_MINUTES
-            )
+            ohlcv = self.exchange.fetch_ohlcv(symbol, "1m", limit=HISTORY_LIMIT_MINUTES)
             if not ohlcv:
                 logger.warning(f"No data fetched for {symbol}")
                 return

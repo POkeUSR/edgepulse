@@ -7,7 +7,6 @@ import redis
 
 import config
 
-
 BAR_WIDTH = 32
 
 

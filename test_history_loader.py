@@ -32,9 +32,7 @@ class TestHistoryLoader(unittest.TestCase):
         mock_pipe.rpush.assert_any_call(
             "hist:timestamp:BTCUSDT", 1609459200000, 1609459260000
         )
-        mock_pipe.rpush.assert_any_call(
-            "hist:price:BTCUSDT", 29400, 29500
-        )
+        mock_pipe.rpush.assert_any_call("hist:price:BTCUSDT", 29400, 29500)
         mock_pipe.rpush.assert_any_call("hist:vol:BTCUSDT", 1000, 1100)
         mock_pipe.rpush.assert_any_call("hist:high:BTCUSDT", 29500, 29600)
         mock_pipe.execute.assert_called_once()

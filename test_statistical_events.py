@@ -11,8 +11,7 @@ def make_context(prices, volumes=None, last_price=None, timestamps=None):
     volumes = volumes or [10.0 for _ in prices]
     now_ms = time.time() * 1000
     timestamps = timestamps or [
-        now_ms - (len(prices) - index - 1) * 60 * 1000
-        for index in range(len(prices))
+        now_ms - (len(prices) - index - 1) * 60 * 1000 for index in range(len(prices))
     ]
     return {
         "realtime": {
@@ -48,7 +47,9 @@ class TestStatisticalEvents(unittest.TestCase):
         self.assertGreaterEqual(event["price_change_15m"], 6)
         self.assertGreaterEqual(event["volume_ratio_60m"], 1.5)
 
-        duplicate = detector.maybe_create_event("TESTUSDT", make_context(prices, volumes))
+        duplicate = detector.maybe_create_event(
+            "TESTUSDT", make_context(prices, volumes)
+        )
         self.assertIsNone(duplicate)
 
     def test_detector_ignores_small_move(self):
@@ -60,7 +61,7 @@ class TestStatisticalEvents(unittest.TestCase):
 
     def test_outcome_tracker_completes_event(self):
         event_timestamp_ms = time.time() * 1000 - 121 * 60 * 1000
-        event_id = self.store.insert_event(
+        self.store.insert_event(
             {
                 "symbol": "TESTUSDT",
                 "timestamp_ms": event_timestamp_ms,
@@ -82,8 +83,7 @@ class TestStatisticalEvents(unittest.TestCase):
             + [102.0]
         )
         timestamps = [
-            event_timestamp_ms + index * 60 * 1000
-            for index in range(len(prices))
+            event_timestamp_ms + index * 60 * 1000 for index in range(len(prices))
         ]
 
         completed = OutcomeTracker(self.store).process_event(

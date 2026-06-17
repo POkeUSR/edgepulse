@@ -861,7 +861,43 @@
             const direction = String(alert.direction || 'N/A').toUpperCase();
             const isDown = direction === 'DOWN' || direction === 'SHORT';
             const accent = isDown ? 'var(--error)' : 'var(--success)';
+            const isSuper = alert.type === 'super_alert' || alert.source_type === 'super_alert';
             const change = alert.change_pct !== undefined ? `${escapeHtml(alert.change_pct)}%` : `score ${escapeHtml(alert.score || 'N/A')}`;
+            const metricCards = isSuper ? `
+                <div class="quiet-box p-3">
+                    <div class="text-[var(--muted)]">Price</div>
+                    <div class="metric-value text-sm">${formatPrice(alert.price)}</div>
+                </div>
+                <div class="quiet-box p-3">
+                    <div class="text-[var(--muted)]">Window</div>
+                    <div class="metric-value text-sm">${escapeHtml(alert.window_minutes || 'N/A')}m</div>
+                </div>
+                <div class="quiet-box p-3">
+                    <div class="text-[var(--muted)]">Volume</div>
+                    <div class="metric-value text-sm">${escapeHtml(alert.volume_ratio_60m || 'N/A')}x</div>
+                </div>
+                <div class="quiet-box p-3">
+                    <div class="text-[var(--muted)]">Reference</div>
+                    <div class="metric-value text-sm">${formatPrice(alert.reference_price)}</div>
+                </div>
+            ` : `
+                <div class="quiet-box p-3">
+                    <div class="text-[var(--muted)]">Score</div>
+                    <div class="metric-value text-sm">${escapeHtml(alert.score || 'N/A')}</div>
+                </div>
+                <div class="quiet-box p-3">
+                    <div class="text-[var(--muted)]">Price</div>
+                    <div class="metric-value text-sm">${formatPrice(alert.price)}</div>
+                </div>
+                <div class="quiet-box p-3">
+                    <div class="text-[var(--muted)]">Updated</div>
+                    <div class="metric-value text-sm">${formatTime(alert.timestamp || state.generated_at)}</div>
+                </div>
+                <div class="quiet-box p-3">
+                    <div class="text-[var(--muted)]">Tags</div>
+                    <div class="metric-value text-sm">${escapeHtml((alert.reasoning || []).length || 'N/A')}</div>
+                </div>
+            `;
             return `
                 <div class="flex h-full flex-col justify-between gap-5">
                     <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -878,22 +914,7 @@
                         </div>
                     </div>
                     <div class="grid grid-cols-2 gap-2 text-[10px] uppercase md:grid-cols-4">
-                        <div class="quiet-box p-3">
-                            <div class="text-[var(--muted)]">Price</div>
-                            <div class="metric-value text-sm">${formatPrice(alert.price)}</div>
-                        </div>
-                        <div class="quiet-box p-3">
-                            <div class="text-[var(--muted)]">Window</div>
-                            <div class="metric-value text-sm">${escapeHtml(alert.window_minutes || 'N/A')}m</div>
-                        </div>
-                        <div class="quiet-box p-3">
-                            <div class="text-[var(--muted)]">Volume</div>
-                            <div class="metric-value text-sm">${escapeHtml(alert.volume_ratio_60m || 'N/A')}x</div>
-                        </div>
-                        <div class="quiet-box p-3">
-                            <div class="text-[var(--muted)]">Reference</div>
-                            <div class="metric-value text-sm">${formatPrice(alert.reference_price)}</div>
-                        </div>
+                        ${metricCards}
                     </div>
                     <div>
                         <div class="mb-2 text-[10px] uppercase text-[var(--muted)]">Why It Matters</div>
@@ -936,6 +957,12 @@
         function renderPresentationEdge(state) {
             const ai = state.liquidation_ai || {};
             const stat = state.statistical_event || {};
+            if (!ai.symbol && !stat.symbol) {
+                return `
+                    <div class="text-xs uppercase text-[var(--muted)]">Historical Edge</div>
+                    <div class="mt-4 text-sm text-[var(--muted)]">No matching historical edge for the current symbol yet.</div>
+                `;
+            }
             const continuation = ai.continuation_probability ?? ai.stats?.continuation_probability;
             const meanReversion = ai.mean_reversion_probability ?? ai.stats?.mean_reversion_probability;
             const sample = ai.sample_size ?? ai.stats?.sample_size ?? stat.stats?.sample_size ?? 'N/A';
@@ -973,29 +1000,35 @@
                     <div class="mt-4 text-sm text-[var(--muted)]">No confirmed liquidation pressure in the current presentation state.</div>
                 `;
             }
+            const direction = String(liq.direction || '').toUpperCase();
+            const move = toNumber(liq.price_change_5m_pct || liq.price_change_5m, 0);
+            const isBearish = direction.includes('BEAR') || direction.includes('DOWN') || direction.includes('FLUSH') || move < 0;
+            const accent = isBearish ? 'var(--error)' : 'var(--success)';
             return `
                 <div class="flex items-start justify-between gap-3">
                     <div>
                         <div class="text-xs uppercase text-[var(--muted)]">Liquidation Context</div>
-                        <div class="mt-2 text-sm font-bold text-white">${escapeHtml(liq.symbol)} ${escapeHtml(liq.direction || '')}</div>
+                        <button class="mt-2 text-left text-sm font-bold underline-offset-4 hover:underline" style="color: ${accent};" onclick="openChart('${escapeHtml(liq.symbol)}')" type="button">
+                            ${escapeHtml(liq.symbol)} ${escapeHtml(direction || 'N/A')}
+                        </button>
                     </div>
-                    <div class="decision-badge px-3 py-2">
+                    <div class="decision-badge px-3 py-2" style="border-color: ${accent};">
                         <div class="text-[10px] uppercase text-[var(--muted)]">Total</div>
-                        <div class="metric-value">${formatUsd(liq.total_liq_usd || liq.total_liq_usd_5m || 0)}</div>
+                        <div class="font-bold" style="color: ${accent};">${formatUsd(liq.total_liq_usd || liq.total_liq_usd_5m || 0)}</div>
                     </div>
                 </div>
                 <div class="mt-4 grid grid-cols-3 gap-2 text-[10px] uppercase">
                     <div class="quiet-box p-2">
                         <div class="text-[var(--muted)]">Imbalance</div>
-                        <div class="metric-value">${escapeHtml(liq.imbalance_ratio || liq.liq_imbalance_ratio || 'N/A')}x</div>
+                        <div class="font-bold" style="color: ${accent};">${escapeHtml(liq.imbalance_ratio || liq.liq_imbalance_ratio || 'N/A')}x</div>
                     </div>
                     <div class="quiet-box p-2">
                         <div class="text-[var(--muted)]">5m Move</div>
-                        <div class="metric-value">${pctText(liq.price_change_5m_pct || liq.price_change_5m)}</div>
+                        <div class="font-bold" style="color: ${accent};">${pctText(liq.price_change_5m_pct || liq.price_change_5m)}</div>
                     </div>
                     <div class="quiet-box p-2">
                         <div class="text-[var(--muted)]">Price</div>
-                        <div class="metric-value">${formatPrice(liq.price || liq.event_price)}</div>
+                        <div class="font-bold" style="color: ${accent};">${formatPrice(liq.price || liq.event_price)}</div>
                     </div>
                 </div>
             `;

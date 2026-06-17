@@ -496,6 +496,15 @@ def pick_by_symbol(items: list[dict], symbol: str | None) -> dict | None:
     return items[0] if items else None
 
 
+def exact_by_symbol(items: list[dict], symbol: str | None) -> dict | None:
+    if not symbol:
+        return None
+    for item in items:
+        if item.get("symbol") == symbol:
+            return item
+    return None
+
+
 def build_presentation_reasoning(primary: dict | None, liq: dict | None) -> list[str]:
     if not primary:
         return ["Waiting for a high-priority market event."]
@@ -524,7 +533,9 @@ async def presentation_state_api():
     """Return one assembled first-screen state for the presentation dashboard."""
     try:
         stream_alerts = await recent_stream_alerts(1000)
-        super_alerts = [alert for alert in stream_alerts if alert.get("type") == "super_alert"]
+        super_alerts = [
+            alert for alert in stream_alerts if alert.get("type") == "super_alert"
+        ]
         liquidation_alerts = [
             alert for alert in stream_alerts if alert.get("type") == "liquidation_alert"
         ]
@@ -536,16 +547,22 @@ async def presentation_state_api():
                 alert for alert in super_alerts if alert.get("symbol") in demo_symbols
             ]
             demo_liquidation_alerts = [
-                alert for alert in liquidation_alerts if alert.get("symbol") in demo_symbols
+                alert
+                for alert in liquidation_alerts
+                if alert.get("symbol") in demo_symbols
             ]
-            primary = max(demo_super_alerts or super_alerts, key=alert_timestamp, default=None)
+            primary = max(
+                demo_super_alerts or super_alerts, key=alert_timestamp, default=None
+            )
             liquidation_contexts = demo_liquidation_alerts or liquidation_alerts
         else:
             primary = max(super_alerts, key=alert_timestamp, default=None)
             liquidation_contexts = liquidation_alerts
 
         if not primary and normal_alerts:
-            primary = max(normal_alerts, key=lambda alert: float(alert.get("score") or 0))
+            primary = max(
+                normal_alerts, key=lambda alert: float(alert.get("score") or 0)
+            )
 
         symbol = primary.get("symbol") if primary else None
         if symbol and not primary.get("price"):
@@ -557,16 +574,24 @@ async def presentation_state_api():
         liquidation_context = pick_by_symbol(liquidation_contexts, symbol)
 
         stat_events = [dict(event) for event in event_store.get_recent_events(50)]
-        statistical_event = pick_by_symbol(stat_events, symbol)
+        statistical_event = exact_by_symbol(stat_events, symbol)
+        if not statistical_event and DEMO_MODE:
+            statistical_event = stat_events[0] if stat_events else None
         if statistical_event:
-            statistical_event["stats"] = event_store.get_matching_stats(statistical_event)
+            statistical_event["stats"] = event_store.get_matching_stats(
+                statistical_event
+            )
 
         liq_ai_events = []
         for event in event_store.get_recent_liquidation_events(50):
             item = dict(event)
-            stats = event_store.get_liquidation_similarity_stats(
-                item, LIQUIDATION_DECISION_WINDOW_MINUTES
-            ) or event_store.get_matching_liquidation_stats(item) or {}
+            stats = (
+                event_store.get_liquidation_similarity_stats(
+                    item, LIQUIDATION_DECISION_WINDOW_MINUTES
+                )
+                or event_store.get_matching_liquidation_stats(item)
+                or {}
+            )
             decision = decide_liquidation_signal(item, stats)
             item["stats"] = stats
             item["decision"] = decision
@@ -577,28 +602,38 @@ async def presentation_state_api():
             item["sample_size"] = stats.get("sample_size")
             liq_ai_events.append(item)
 
-        liquidation_ai = pick_by_symbol(liq_ai_events, symbol)
+        liquidation_ai = exact_by_symbol(liq_ai_events, symbol)
         if not liquidation_ai:
-            liquidation_ai = next(
-                (
-                    event
-                    for event in liq_ai_events
-                    if event.get("signal") in {"LONG", "SHORT"}
-                ),
-                liq_ai_events[0] if liq_ai_events else None,
+            liquidation_ai = (
+                next(
+                    (
+                        event
+                        for event in liq_ai_events
+                        if event.get("signal") in {"LONG", "SHORT"}
+                    ),
+                    liq_ai_events[0] if liq_ai_events else None,
+                )
+                if DEMO_MODE
+                else None
             )
 
         decision = (liquidation_ai or {}).get("decision") or {}
-        signal = decision.get("signal") or (liquidation_ai or {}).get("signal") or "WATCH"
+        signal = (
+            decision.get("signal") or (liquidation_ai or {}).get("signal") or "WATCH"
+        )
         confidence = (
-            decision.get("confidence") or (liquidation_ai or {}).get("confidence") or "LOW"
+            decision.get("confidence")
+            or (liquidation_ai or {}).get("confidence")
+            or "LOW"
         )
 
         return {
             "demo_mode": DEMO_MODE,
             "generated_at": time.time() * 1000,
             "primary_alert": primary,
-            "why_it_matters": build_presentation_reasoning(primary, liquidation_context),
+            "why_it_matters": build_presentation_reasoning(
+                primary, liquidation_context
+            ),
             "liquidation_context": liquidation_context,
             "statistical_event": statistical_event,
             "liquidation_ai": liquidation_ai,
@@ -719,9 +754,13 @@ async def recent_liquidation_events_api(limit: int = 100):
         enriched = []
         for event in events:
             item = dict(event)
-            stats = event_store.get_liquidation_similarity_stats(
-                event, LIQUIDATION_DECISION_WINDOW_MINUTES
-            ) or event_store.get_matching_liquidation_stats(event) or {}
+            stats = (
+                event_store.get_liquidation_similarity_stats(
+                    event, LIQUIDATION_DECISION_WINDOW_MINUTES
+                )
+                or event_store.get_matching_liquidation_stats(event)
+                or {}
+            )
             decision = decide_liquidation_signal(event, stats)
             item["stats"] = stats
             item["decision"] = decision
@@ -859,16 +898,13 @@ async def health_report_page():
     recommendations_html = "".join(
         f"<li>{html.escape(item)}</li>" for item in recommendations
     )
-    checks_html = "".join(
-        f"""
+    checks_html = "".join(f"""
         <div class="card">
             <div class="label">{html.escape(name)}</div>
             <div class="value {html.escape(str(check.get("status", "")).lower())}">{html.escape(str(check.get("status", "N/A")))}</div>
             <pre>{html.escape(json.dumps(check, indent=2))}</pre>
         </div>
-        """
-        for name, check in report["checks"].items()
-    )
+        """ for name, check in report["checks"].items())
     return HTMLResponse(f"""<!DOCTYPE html>
 <html lang="en">
 <head>

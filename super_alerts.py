@@ -110,7 +110,9 @@ def detect_price_move(
     }
 
 
-async def cooldown_allows(redis_client: Any, alert: Dict[str, Any], cooldown_minutes: int) -> bool:
+async def cooldown_allows(
+    redis_client: Any, alert: Dict[str, Any], cooldown_minutes: int
+) -> bool:
     """Return True once per symbol/direction during the cooldown window."""
     symbol = alert.get("symbol")
     direction = alert.get("direction")
@@ -119,7 +121,9 @@ async def cooldown_allows(redis_client: Any, alert: Dict[str, Any], cooldown_min
 
     key = f"super_alert:last:{symbol}:{direction}"
     ttl_seconds = max(1, int(cooldown_minutes * 60))
-    stored = await redis_client.set(key, str(alert.get("timestamp", "")), ex=ttl_seconds, nx=True)
+    stored = await redis_client.set(
+        key, str(alert.get("timestamp", "")), ex=ttl_seconds, nx=True
+    )
     return bool(stored)
 
 

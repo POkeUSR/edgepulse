@@ -42,7 +42,11 @@ class TestLiquidationDecision(unittest.TestCase):
     def test_low_sample_is_watch(self):
         decision = decide_liquidation_signal(
             {"direction": "SHORT_SQUEEZE", "total_liq_usd_5m": 5_000_000},
-            {"sample_size": 10, "continuation_probability": 90, "mean_reversion_probability": 0},
+            {
+                "sample_size": 10,
+                "continuation_probability": 90,
+                "mean_reversion_probability": 0,
+            },
         )
 
         self.assertEqual(decision["signal"], "WATCH")

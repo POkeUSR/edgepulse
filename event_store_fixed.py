@@ -8,7 +8,6 @@ from typing import Any, Dict, Iterable, Iterator, List, Optional
 
 from config import EVENT_DB_PATH, logger
 
-
 EVENT_FIELDS = (
     "symbol",
     "timestamp_ms",
@@ -285,8 +284,7 @@ class EventStore:
 
     def initialize(self) -> None:
         with self.connect() as conn:
-            conn.executescript(
-                """
+            conn.executescript("""
                 CREATE TABLE IF NOT EXISTS events (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     symbol TEXT NOT NULL,
@@ -585,8 +583,7 @@ class EventStore:
                     profit_factor REAL NOT NULL,
                     created_at_ms REAL NOT NULL
                 );
-                """
-            )
+                """)
             self.ensure_columns(
                 conn,
                 "liquidation_events",
@@ -635,7 +632,8 @@ class EventStore:
         conn: sqlite3.Connection, table: str, columns: Dict[str, str]
     ) -> None:
         existing = {
-            row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()
+            row["name"]
+            for row in conn.execute(f"PRAGMA table_info({table})").fetchall()
         }
         for name, definition in columns.items():
             if name not in existing:
@@ -726,7 +724,18 @@ class EventStore:
 
     def replace_stats(self, stats: List[Dict[str, Any]]) -> None:
         fields = list(STATS_FIELDS)
-        update_fields = [field for field in fields if field not in {"direction", "volume_bucket", "vwap_bucket", "oi_bucket", "oi_price_regime"}]
+        update_fields = [
+            field
+            for field in fields
+            if field
+            not in {
+                "direction",
+                "volume_bucket",
+                "vwap_bucket",
+                "oi_bucket",
+                "oi_price_regime",
+            }
+        ]
         sql = f"""
             INSERT INTO event_stats_cache ({', '.join(fields)})
             VALUES ({', '.join('?' for _ in fields)})
@@ -833,7 +842,9 @@ class EventStore:
         self, burst_id: int, outcome: Dict[str, Any]
     ) -> None:
         now_ms = time.time() * 1000
-        payload = {field: outcome.get(field) for field in LIQUIDATION_BURST_OUTCOME_FIELDS}
+        payload = {
+            field: outcome.get(field) for field in LIQUIDATION_BURST_OUTCOME_FIELDS
+        }
         payload["burst_id"] = burst_id
         payload.setdefault("created_at_ms", now_ms)
         fields = list(payload.keys())
@@ -847,7 +858,6 @@ class EventStore:
         """
         with self.connect() as conn:
             conn.execute(sql, [payload[field] for field in fields])
-
 
     def has_recent_liquidation_event(
         self, symbol: str, direction: str, since_ms: float, statuses: Iterable[str]
@@ -876,7 +886,9 @@ class EventStore:
             ).fetchall()
             return [self.row_to_dict(row) for row in rows]
 
-    def upsert_liquidation_outcome(self, event_id: int, outcome: Dict[str, Any]) -> None:
+    def upsert_liquidation_outcome(
+        self, event_id: int, outcome: Dict[str, Any]
+    ) -> None:
         payload = {field: outcome.get(field) for field in LIQUIDATION_OUTCOME_FIELDS}
         payload["event_id"] = event_id
         fields = list(payload.keys())
@@ -974,7 +986,9 @@ class EventStore:
         values = [value for value in values if value is not None]
         if not values:
             return 0.0
-        return round((sum(1 for value in values if value >= threshold) / len(values)) * 100, 2)
+        return round(
+            (sum(1 for value in values if value >= threshold) / len(values)) * 100, 2
+        )
 
     def get_liquidation_similarity_stats(
         self, event: Dict[str, Any], window_minutes: int = 60
@@ -1031,7 +1045,11 @@ class EventStore:
             ).fetchall()
 
     def _build_liquidation_similarity_stats(
-        self, rows: List[sqlite3.Row], direction: str, stats_mode: str, window_minutes: int
+        self,
+        rows: List[sqlite3.Row],
+        direction: str,
+        stats_mode: str,
+        window_minutes: int,
     ) -> Dict[str, Any]:
         returns = [float(row[f"future_return_{window_minutes}m"] or 0) for row in rows]
         continuations = [
@@ -1048,8 +1066,12 @@ class EventStore:
             "sample_size": sample_size,
             "continuation_count": continuation_count,
             "mean_reversion_count": mean_reversion_count,
-            "continuation_probability": round(continuation_count / sample_size * 100, 2),
-            "mean_reversion_probability": round(mean_reversion_count / sample_size * 100, 2),
+            "continuation_probability": round(
+                continuation_count / sample_size * 100, 2
+            ),
+            "mean_reversion_probability": round(
+                mean_reversion_count / sample_size * 100, 2
+            ),
             "average_return": self._avg(returns),
             "median_return": self._median(returns),
             "avg_return_15m": self._avg(
@@ -1073,7 +1095,9 @@ class EventStore:
             "direction": direction,
         }
 
-    def get_matching_liquidation_stats(self, event: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    def get_matching_liquidation_stats(
+        self, event: Dict[str, Any]
+    ) -> Optional[Dict[str, Any]]:
         with self.connect() as conn:
             row = conn.execute(
                 """

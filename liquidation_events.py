@@ -17,7 +17,12 @@ from config import (
 from event_store import EventStore
 from liquidation_alerts import price_change_for_window
 from market_context import market_cap_bucket
-from statistical_events import OUTCOME_WINDOWS, pct_change, safe_float, timed_prices_after_event
+from statistical_events import (
+    OUTCOME_WINDOWS,
+    pct_change,
+    safe_float,
+    timed_prices_after_event,
+)
 
 
 def _bucket_volume_ratio(value: float) -> str:
@@ -269,16 +274,14 @@ class LiquidationBurstAggregator:
         previous = self.last_closed.get(key)
         if not previous:
             return
-        if (
-            previous.get("burst_start_ts_ms") == burst.get("burst_start_ts_ms")
-            and previous.get("burst_end_ts_ms") == burst.get("burst_end_ts_ms")
-        ):
+        if previous.get("burst_start_ts_ms") == burst.get(
+            "burst_start_ts_ms"
+        ) and previous.get("burst_end_ts_ms") == burst.get("burst_end_ts_ms"):
             previous["id"] = burst_id
 
     def _new_burst(self, raw_print: Dict[str, Any]) -> Dict[str, Any]:
         ts_ms = safe_float(raw_print.get("ts_ms"), time.time() * 1000)
         price = safe_float(raw_print.get("price"))
-        usd_notional = safe_float(raw_print.get("usd_notional"))
         burst = {
             "symbol": raw_print.get("symbol"),
             "direction": raw_print.get("direction"),
@@ -351,15 +354,19 @@ class LiquidationBurstAggregator:
             "duration_ms": active.get("duration_ms"),
             "event_count": active.get("event_count"),
             "total_liq_usd": round(total_liq, 8),
-            "max_single_liq_usd": round(safe_float(active.get("max_single_liq_usd")), 8),
-            "vwap_liq_price": round(
-                safe_float(active.get("weighted_price_sum")) / total_liq, 10
-            )
-            if total_liq > 0
-            else 0.0,
+            "max_single_liq_usd": round(
+                safe_float(active.get("max_single_liq_usd")), 8
+            ),
+            "vwap_liq_price": (
+                round(safe_float(active.get("weighted_price_sum")) / total_liq, 10)
+                if total_liq > 0
+                else 0.0
+            ),
             "price_at_start": start_price,
             "price_at_end": end_price,
-            "price_change_during_burst_pct": round(pct_change(start_price, end_price), 6),
+            "price_change_during_burst_pct": round(
+                pct_change(start_price, end_price), 6
+            ),
             "event_price": active.get("event_price"),
             "source": active.get("source", "live"),
             "is_correlated_child": is_correlated_child,
@@ -395,7 +402,9 @@ class LiquidationEventDetector:
         open_interests = [
             safe_float(value) for value in market_context.get("open_interests", [])
         ]
-        current_price = safe_float(realtime.get("last_price")) or (prices[-1] if prices else 0.0)
+        current_price = safe_float(realtime.get("last_price")) or (
+            prices[-1] if prices else 0.0
+        )
         if current_price <= 0 or len(prices) < 16:
             return None
 
@@ -452,9 +461,9 @@ class LiquidationEventDetector:
             "bid_depth": round(bid_depth, 4),
             "ask_depth": round(ask_depth, 4),
             "depth_imbalance": round(_imbalance_ratio(bid_depth, ask_depth), 4),
-            "volume_depth_ratio": round(minute_volume / depth_total, 4)
-            if depth_total > 0
-            else 0.0,
+            "volume_depth_ratio": (
+                round(minute_volume / depth_total, 4) if depth_total > 0 else 0.0
+            ),
             "open_interest": round(current_oi, 6),
             "open_interest_change_15m": round(oi_change_15m, 4),
             "market_cap": round(market_cap, 2),
@@ -486,11 +495,14 @@ class LiquidationEventDetector:
         highs = context.get("highs", []) or prices
         lows = context.get("lows", []) or prices
         closes = context.get("closes", []) or prices
-        volumes = context.get("volumes", [])
 
         bid_depth = safe_float(snapshot.get("bid_depth", 0))
         ask_depth = safe_float(snapshot.get("ask_depth", 0))
-        mid_price = (bid_depth + ask_depth) / 2 if (bid_depth + ask_depth) > 0 else snapshot.get("event_price")
+        mid_price = (
+            (bid_depth + ask_depth) / 2
+            if (bid_depth + ask_depth) > 0
+            else snapshot.get("event_price")
+        )
 
         if bid_depth > 0 and ask_depth > 0 and mid_price:
             snapshot["spread_pct"] = round((ask_depth - bid_depth) / mid_price * 100, 4)
@@ -509,7 +521,11 @@ class LiquidationEventDetector:
                 )
                 true_ranges.append(tr)
             avg_atr = sum(true_ranges) / len(true_ranges) if true_ranges else 0
-            snapshot["atr_15m_pct"] = round(avg_atr / snapshot.get("event_price", 1) * 100, 4) if avg_atr else 0.0
+            snapshot["atr_15m_pct"] = (
+                round(avg_atr / snapshot.get("event_price", 1) * 100, 4)
+                if avg_atr
+                else 0.0
+            )
             snapshot["realized_volatility_15m"] = round(
                 (highs[-1] - lows[-1]) / snapshot.get("event_price", 1) * 100, 4
             )
@@ -520,9 +536,11 @@ class LiquidationEventDetector:
         if len(prices) >= 61:
             recent_vol = sum(prices[-5:]) / 5
             baseline_vol = sum(prices[-61:-5]) / 56
-            snapshot["volume_zscore_rolling"] = round(
-                (recent_vol - (baseline_vol or 1)) / (baseline_vol or 1) * 100, 4
-            ) if baseline_vol else 0.0
+            snapshot["volume_zscore_rolling"] = (
+                round((recent_vol - (baseline_vol or 1)) / (baseline_vol or 1) * 100, 4)
+                if baseline_vol
+                else 0.0
+            )
         else:
             snapshot["volume_zscore_rolling"] = 0.0
 
@@ -591,7 +609,9 @@ class LiquidationEventDetector:
         burst = {
             "symbol": symbol,
             "direction": snapshot["direction"],
-            "position_side": "Sell" if snapshot["direction"] == "SHORT_SQUEEZE" else "Buy",
+            "position_side": (
+                "Sell" if snapshot["direction"] == "SHORT_SQUEEZE" else "Buy"
+            ),
             "burst_start_ts_ms": snapshot["timestamp_ms"],
             "burst_end_ts_ms": snapshot["timestamp_ms"],
             "duration_ms": 0,
@@ -670,19 +690,29 @@ class LiquidationBurstOutcomeTracker:
             window_prices = [
                 price for ts, price in post_event_prices if ts <= window_end_ms
             ]
-            window_highs = [
-                h for ts, h in post_event_highs if ts <= window_end_ms
-            ] if post_event_highs else []
-            window_lows = [
-                l for ts, l in post_event_lows if ts <= window_end_ms
-            ] if post_event_lows else []
+            window_highs = (
+                [h for ts, h in post_event_highs if ts <= window_end_ms]
+                if post_event_highs
+                else []
+            )
+            window_lows = (
+                [low for ts, low in post_event_lows if ts <= window_end_ms]
+                if post_event_lows
+                else []
+            )
 
             if len(window_prices) < window:
                 continue
 
             close_price = window_prices[window - 1]
-            high = max(window_prices + window_highs) if window_highs else max(window_prices)
-            low = min(window_prices + window_lows) if window_lows else min(window_prices)
+            high = (
+                max(window_prices + window_highs)
+                if window_highs
+                else max(window_prices)
+            )
+            low = (
+                min(window_prices + window_lows) if window_lows else min(window_prices)
+            )
             return_pct = pct_change(entry_price, close_price)
 
             if direction == "SHORT_SQUEEZE":
@@ -692,26 +722,26 @@ class LiquidationBurstOutcomeTracker:
                 mfe = max(0.0, pct_change(entry_price, low) * -1)
                 mae = max(0.0, pct_change(entry_price, high))
 
-            outcome[f"end_price"] = close_price
-            outcome[f"return_pct"] = round(return_pct, 4)
-            outcome[f"mfe_pct"] = round(mfe, 4)
-            outcome[f"mae_pct"] = round(mae, 4)
-            outcome[f"time_to_peak_ms"] = None
-            outcome[f"time_to_trough_ms"] = None
+            outcome["end_price"] = close_price
+            outcome["return_pct"] = round(return_pct, 4)
+            outcome["mfe_pct"] = round(mfe, 4)
+            outcome["mae_pct"] = round(mae, 4)
+            outcome["time_to_peak_ms"] = None
+            outcome["time_to_trough_ms"] = None
 
             if abs(mae) > 1e-6:
                 efficiency = abs(return_pct) / abs(mae)
             else:
                 efficiency = abs(return_pct) if abs(return_pct) > 1e-6 else 0.0
-            outcome[f"efficiency_ratio"] = round(efficiency, 4)
+            outcome["efficiency_ratio"] = round(efficiency, 4)
 
             outcome_type = "NEUTRAL"
             if direction == "SHORT_SQUEEZE":
                 outcome_type = "CONTINUATION" if return_pct > 0 else "MEAN_REVERSION"
             else:
                 outcome_type = "CONTINUATION" if return_pct < 0 else "MEAN_REVERSION"
-            outcome[f"outcome_type"] = outcome_type
-            outcome[f"window_minutes"] = window
+            outcome["outcome_type"] = outcome_type
+            outcome["window_minutes"] = window
             completed_windows += 1
 
         if completed_windows == 0:
@@ -720,7 +750,9 @@ class LiquidationBurstOutcomeTracker:
             outcome["completed_at_ms"] = time.time() * 1000
         return outcome
 
-    def process_burst_outcomes(self, burst: Dict[str, Any], context: Dict[str, Any]) -> bool:
+    def process_burst_outcomes(
+        self, burst: Dict[str, Any], context: Dict[str, Any]
+    ) -> bool:
         bursts_inserted = 0
         for window in (5, 15, 30, 60, 120):
             outcome = self.calculate_outcome_for_window(burst, context, window)
@@ -766,12 +798,28 @@ class LiquidationBurstOutcomeTracker:
         window_prices = [
             price for ts, price in post_event_prices if ts <= window_end_ms
         ]
-        window_highs = [
-            h for ts, h in timed_prices_after_event(highs, timestamps, burst["burst_start_ts_ms"]) if ts <= window_end_ms
-        ] if highs else []
-        window_lows = [
-            l for ts, l in timed_prices_after_event(lows, timestamps, burst["burst_start_ts_ms"]) if ts <= window_end_ms
-        ] if lows else []
+        window_highs = (
+            [
+                h
+                for ts, h in timed_prices_after_event(
+                    highs, timestamps, burst["burst_start_ts_ms"]
+                )
+                if ts <= window_end_ms
+            ]
+            if highs
+            else []
+        )
+        window_lows = (
+            [
+                low
+                for ts, low in timed_prices_after_event(
+                    lows, timestamps, burst["burst_start_ts_ms"]
+                )
+                if ts <= window_end_ms
+            ]
+            if lows
+            else []
+        )
 
         if len(window_prices) < window:
             return None
@@ -799,8 +847,15 @@ class LiquidationBurstOutcomeTracker:
             "mae_pct": round(mae, 4),
             "time_to_peak_ms": None,
             "time_to_trough_ms": None,
-            "efficiency_ratio": round(abs(return_pct) / abs(mae), 4) if abs(mae) > 1e-6 else 0.0,
-            "outcome_type": "CONTINUATION" if (return_pct > 0 and direction == "SHORT_SQUEEZE") or (return_pct < 0 and direction == "LONG_FLUSH") else "MEAN_REVERSION",
+            "efficiency_ratio": (
+                round(abs(return_pct) / abs(mae), 4) if abs(mae) > 1e-6 else 0.0
+            ),
+            "outcome_type": (
+                "CONTINUATION"
+                if (return_pct > 0 and direction == "SHORT_SQUEEZE")
+                or (return_pct < 0 and direction == "LONG_FLUSH")
+                else "MEAN_REVERSION"
+            ),
             "window_minutes": window,
         }
         return outcome
@@ -843,7 +898,9 @@ class LiquidationBurstStatsEngine:
         values = [value for value in values if value is not None]
         if not values:
             return 0.0
-        return round((sum(1 for value in values if value >= threshold) / len(values)) * 100, 2)
+        return round(
+            (sum(1 for value in values if value >= threshold) / len(values)) * 100, 2
+        )
 
     @staticmethod
     def _edge_ratio(avg_return: float, avg_mae: float) -> float:
@@ -862,14 +919,12 @@ class LiquidationBurstStatsEngine:
         import sqlite3
 
         with self.store.connect() as conn:
-            rows = conn.execute(
-                """
+            rows = conn.execute("""
                 SELECT b.*, o.*
                 FROM liquidation_bursts b
                 JOIN liquidation_burst_outcomes o ON o.burst_id = b.id
                 WHERE b.status = 'COMPLETED' AND b.is_correlated_child = 0
-                """
-            ).fetchall()
+                """).fetchall()
 
         groups: Dict[tuple, List[sqlite3.Row]] = {}
         for row in rows:
@@ -899,35 +954,55 @@ class LiquidationBurstStatsEngine:
             negative_sum = sum(v for v in returns if v < 0)
             pf = self._profit_factor(positive_sum, negative_sum)
 
-            outcome_types = [safe_float(row["outcome_type"]) for row in group_rows]
             continuation_count = sum(
-                1 for row in group_rows
-                if row["outcome_type"] == "CONTINUATION"
+                1 for row in group_rows if row["outcome_type"] == "CONTINUATION"
             )
             mean_reversion_count = sum(
-                1 for row in group_rows
-                if row["outcome_type"] == "MEAN_REVERSION"
+                1 for row in group_rows if row["outcome_type"] == "MEAN_REVERSION"
             )
             neutral_count = sample_size - continuation_count - mean_reversion_count
 
-            stats.append({
-                "direction": direction,
-                "window_minutes": 60,
-                "similarity_basis": "burst_stats",
-                "sample_size": sample_size,
-                "win_rate": round((continuation_count + mean_reversion_count) / sample_size * 100, 2) if sample_size else 0,
-                "continuation_probability": round(continuation_count / sample_size * 100, 2) if sample_size else 0,
-                "mean_reversion_probability": round(mean_reversion_count / sample_size * 100, 2) if sample_size else 0,
-                "neutral_probability": round(neutral_count / sample_size * 100, 2) if sample_size else 0,
-                "avg_return_pct": avg_5,
-                "median_return_pct": self.median(returns),
-                "std_return_pct": 0.0,
-                "avg_mfe_pct": avg_mfe,
-                "avg_mae_pct": avg_mae,
-                "edge_ratio": edge,
-                "profit_factor": pf,
-                "created_at_ms": now_ms,
-            })
+            stats.append(
+                {
+                    "direction": direction,
+                    "window_minutes": 60,
+                    "similarity_basis": "burst_stats",
+                    "sample_size": sample_size,
+                    "win_rate": (
+                        round(
+                            (continuation_count + mean_reversion_count)
+                            / sample_size
+                            * 100,
+                            2,
+                        )
+                        if sample_size
+                        else 0
+                    ),
+                    "continuation_probability": (
+                        round(continuation_count / sample_size * 100, 2)
+                        if sample_size
+                        else 0
+                    ),
+                    "mean_reversion_probability": (
+                        round(mean_reversion_count / sample_size * 100, 2)
+                        if sample_size
+                        else 0
+                    ),
+                    "neutral_probability": (
+                        round(neutral_count / sample_size * 100, 2)
+                        if sample_size
+                        else 0
+                    ),
+                    "avg_return_pct": avg_5,
+                    "median_return_pct": self.median(returns),
+                    "std_return_pct": 0.0,
+                    "avg_mfe_pct": avg_mfe,
+                    "avg_mae_pct": avg_mae,
+                    "edge_ratio": edge,
+                    "profit_factor": pf,
+                    "created_at_ms": now_ms,
+                }
+            )
 
         for stat in stats:
             self.store.insert_liquidation_burst_stat(stat)
@@ -974,7 +1049,9 @@ class LiquidationOutcomeTracker:
                 continue
             window_end_ms = event["timestamp_ms"] + window * 60 * 1000
             window_prices = [
-                price for timestamp, price in post_event_prices if timestamp <= window_end_ms
+                price
+                for timestamp, price in post_event_prices
+                if timestamp <= window_end_ms
             ]
             if len(window_prices) < window:
                 continue
@@ -1053,16 +1130,24 @@ class LiquidationDecisionOutcomeTracker:
         window_prices = [
             price for ts, price in post_event_prices if ts <= window_end_ms
         ]
-        window_highs = [
-            h
-            for ts, h in timed_prices_after_event(highs, timestamps, decision_ts)
-            if ts <= window_end_ms
-        ] if highs else []
-        window_lows = [
-            l
-            for ts, l in timed_prices_after_event(lows, timestamps, decision_ts)
-            if ts <= window_end_ms
-        ] if lows else []
+        window_highs = (
+            [
+                h
+                for ts, h in timed_prices_after_event(highs, timestamps, decision_ts)
+                if ts <= window_end_ms
+            ]
+            if highs
+            else []
+        )
+        window_lows = (
+            [
+                low
+                for ts, low in timed_prices_after_event(lows, timestamps, decision_ts)
+                if ts <= window_end_ms
+            ]
+            if lows
+            else []
+        )
         if len(window_prices) < window:
             return None
 
@@ -1120,7 +1205,9 @@ class LiquidationDecisionOutcomeTracker:
                 inserted += 1
 
         if inserted == 0:
-            age_minutes = (time.time() * 1000 - safe_float(decision.get("timestamp_ms"))) / 60000
+            age_minutes = (
+                time.time() * 1000 - safe_float(decision.get("timestamp_ms"))
+            ) / 60000
             if age_minutes > 150:
                 self.store.update_liquidation_decision_status(
                     decision.get("id"), "EXPIRED"
@@ -1164,7 +1251,9 @@ class LiquidationStatsEngine:
         values = [value for value in values if value is not None]
         if not values:
             return 0.0
-        return round((sum(1 for value in values if value >= threshold) / len(values)) * 100, 2)
+        return round(
+            (sum(1 for value in values if value >= threshold) / len(values)) * 100, 2
+        )
 
     @staticmethod
     def bias(
@@ -1192,14 +1281,12 @@ class LiquidationStatsEngine:
         import sqlite3
 
         with self.store.connect() as conn:
-            rows = conn.execute(
-                """
+            rows = conn.execute("""
                 SELECT e.*, o.*
                 FROM liquidation_events e
                 JOIN liquidation_event_outcomes o ON o.event_id = e.id
                 WHERE e.status = 'COMPLETED'
-                """
-            ).fetchall()
+                """).fetchall()
 
         groups: Dict[tuple, List[sqlite3.Row]] = {}
         for row in rows:
@@ -1294,12 +1381,10 @@ class LiquidationBurstMigrator:
 
     def migrate_events_to_bursts(self) -> Dict[str, Any]:
         with self.store.connect() as conn:
-            rows = conn.execute(
-                """
+            rows = conn.execute("""
                 SELECT * FROM liquidation_events
                 ORDER BY symbol, direction, timestamp_ms
-                """
-            ).fetchall()
+                """).fetchall()
 
         bursts_created = 0
         bursts_skipped = 0
@@ -1310,12 +1395,13 @@ class LiquidationBurstMigrator:
         for row in rows:
             key = (row["symbol"], row["direction"])
             current_ts = safe_float(row["timestamp_ms"])
-            prev = prev_ts.get(key)
 
             burst = {
                 "symbol": row["symbol"],
                 "direction": row["direction"],
-                "position_side": "Sell" if row["direction"] == "SHORT_SQUEEZE" else "Buy",
+                "position_side": (
+                    "Sell" if row["direction"] == "SHORT_SQUEEZE" else "Buy"
+                ),
                 "burst_start_ts_ms": current_ts,
                 "burst_end_ts_ms": current_ts,
                 "duration_ms": 0,
@@ -1334,7 +1420,7 @@ class LiquidationBurstMigrator:
             }
 
             raw_notional_total += safe_float(row["total_liq_usd_5m"])
-            burst_id = self.store.insert_liquidation_burst(burst)
+            self.store.insert_liquidation_burst(burst)
             burst_notional_total += safe_float(row["total_liq_usd_5m"])
             bursts_created += 1
             prev_ts[key] = current_ts

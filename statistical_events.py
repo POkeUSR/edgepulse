@@ -10,7 +10,6 @@ from config import (
 )
 from event_store import EventStore
 
-
 OUTCOME_WINDOWS = (5, 15, 30, 60, 120)
 MAX_HISTORY_STALENESS_MS = 120_000
 
@@ -34,7 +33,9 @@ def last_n(values: List[float], n: int) -> List[float]:
     return values[-n:] if len(values) >= n else []
 
 
-def timestamps_are_fresh(timestamps: List[float], now_ms: Optional[float] = None) -> bool:
+def timestamps_are_fresh(
+    timestamps: List[float], now_ms: Optional[float] = None
+) -> bool:
     if not timestamps:
         return False
     latest = safe_float(timestamps[-1])
@@ -54,7 +55,9 @@ def timed_prices_after_event(
     return pairs
 
 
-def calculate_vwap(prices: List[float], volumes: List[float], window: int) -> Optional[float]:
+def calculate_vwap(
+    prices: List[float], volumes: List[float], window: int
+) -> Optional[float]:
     price_window = last_n(prices, window)
     volume_window = last_n(volumes, window)
     if len(price_window) != window or len(volume_window) != window:
@@ -62,7 +65,10 @@ def calculate_vwap(prices: List[float], volumes: List[float], window: int) -> Op
     total_volume = sum(volume_window)
     if total_volume <= 0:
         return None
-    return sum(price * volume for price, volume in zip(price_window, volume_window)) / total_volume
+    return (
+        sum(price * volume for price, volume in zip(price_window, volume_window))
+        / total_volume
+    )
 
 
 def calculate_atr_pct(
@@ -77,7 +83,9 @@ def calculate_atr_pct(
         high = highs[index]
         low = lows[index]
         prev_close = closes[index - 1]
-        true_ranges.append(max(high - low, abs(high - prev_close), abs(low - prev_close)))
+        true_ranges.append(
+            max(high - low, abs(high - prev_close), abs(low - prev_close))
+        )
 
     current_price = closes[-1]
     if not current_price:
@@ -140,7 +148,9 @@ class EventDetector:
     def __init__(self, store: EventStore):
         self.store = store
 
-    def calculate_metrics(self, symbol: str, context: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    def calculate_metrics(
+        self, symbol: str, context: Dict[str, Any]
+    ) -> Optional[Dict[str, Any]]:
         quality = context.get("quality") or {}
         if quality and not quality.get("is_usable", False):
             logger.debug(
@@ -176,13 +186,19 @@ class EventDetector:
         price_change_30m = change_for(30)
 
         recent_volume = sum(last_n(volumes, 5)) / 5
-        baseline_volume = sum(volumes[-65:-5]) / 60 if len(volumes) >= 65 else sum(volumes[:-5]) / max(len(volumes[:-5]), 1)
+        baseline_volume = (
+            sum(volumes[-65:-5]) / 60
+            if len(volumes) >= 65
+            else sum(volumes[:-5]) / max(len(volumes[:-5]), 1)
+        )
         volume_ratio = recent_volume / baseline_volume if baseline_volume > 0 else 0.0
 
         vwap_60m = calculate_vwap(prices, volumes, 60)
         vwap_120m = calculate_vwap(prices, volumes, 120)
         vwap_distance_60m_pct = pct_change(vwap_60m, current_price) if vwap_60m else 0.0
-        vwap_distance_120m_pct = pct_change(vwap_120m, current_price) if vwap_120m else 0.0
+        vwap_distance_120m_pct = (
+            pct_change(vwap_120m, current_price) if vwap_120m else 0.0
+        )
         atr_15m_pct = calculate_atr_pct(highs, lows, closes, 15) or 0.0
 
         impulse_basis = max(abs(price_change_15m), abs(price_change_30m))
@@ -195,10 +211,16 @@ class EventDetector:
         def oi_change(window: int) -> float:
             if len(open_interests) <= window and not current_oi:
                 return 0.0
-            source = open_interests[-window - 1] if len(open_interests) > window else 0.0
+            source = (
+                open_interests[-window - 1] if len(open_interests) > window else 0.0
+            )
             return pct_change(source, current_oi) if source else 0.0
 
-        direction = "UP_IMPULSE" if (price_change_15m or price_change_30m) > 0 else "DOWN_IMPULSE"
+        direction = (
+            "UP_IMPULSE"
+            if (price_change_15m or price_change_30m) > 0
+            else "DOWN_IMPULSE"
+        )
         oi_change_15m = oi_change(15)
 
         return {
@@ -226,7 +248,9 @@ class EventDetector:
             "oi_price_regime": oi_price_regime(direction, oi_change_15m),
         }
 
-    def maybe_create_event(self, symbol: str, context: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    def maybe_create_event(
+        self, symbol: str, context: Dict[str, Any]
+    ) -> Optional[Dict[str, Any]]:
         metrics = self.calculate_metrics(symbol, context)
         if not metrics:
             return None
@@ -239,7 +263,9 @@ class EventDetector:
         if not impulse_hit or not volume_hit:
             return None
 
-        cooldown_since = metrics["timestamp_ms"] - STAT_EVENT_COOLDOWN_MINUTES * 60 * 1000
+        cooldown_since = (
+            metrics["timestamp_ms"] - STAT_EVENT_COOLDOWN_MINUTES * 60 * 1000
+        )
         if self.store.has_recent_event(
             symbol,
             metrics["direction"],
@@ -263,7 +289,9 @@ class OutcomeTracker:
     def __init__(self, store: EventStore):
         self.store = store
 
-    def calculate_outcome(self, event: Dict[str, Any], context: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    def calculate_outcome(
+        self, event: Dict[str, Any], context: Dict[str, Any]
+    ) -> Optional[Dict[str, Any]]:
         prices = context.get("prices", [])
         timestamps = context.get("timestamps", [])
         if len(prices) < 2 or len(timestamps) < 2:
@@ -373,14 +401,26 @@ class StatsEngine:
         values = [value for value in values if value is not None]
         if not values:
             return 0.0
-        return round((sum(1 for value in values if value >= threshold) / len(values)) * 100, 2)
+        return round(
+            (sum(1 for value in values if value >= threshold) / len(values)) * 100, 2
+        )
 
     @staticmethod
-    def bias(direction: str, sample_size: int, pullback_3: float, continuation_3: float, avg_return_60m: float) -> str:
+    def bias(
+        direction: str,
+        sample_size: int,
+        pullback_3: float,
+        continuation_3: float,
+        avg_return_60m: float,
+    ) -> str:
         if sample_size < 20:
             return "LOW_SAMPLE"
-        against_impulse = avg_return_60m < 0 if direction == "UP_IMPULSE" else avg_return_60m > 0
-        with_impulse = avg_return_60m > 0 if direction == "UP_IMPULSE" else avg_return_60m < 0
+        against_impulse = (
+            avg_return_60m < 0 if direction == "UP_IMPULSE" else avg_return_60m > 0
+        )
+        with_impulse = (
+            avg_return_60m > 0 if direction == "UP_IMPULSE" else avg_return_60m < 0
+        )
         if pullback_3 >= 55 and against_impulse:
             return "MEAN_REVERSION"
         if continuation_3 >= 55 and with_impulse:
@@ -391,14 +431,12 @@ class StatsEngine:
         import sqlite3
 
         with self.store.connect() as conn:
-            rows = conn.execute(
-                """
+            rows = conn.execute("""
                 SELECT e.*, o.*
                 FROM events e
                 JOIN event_outcomes o ON o.event_id = e.id
                 WHERE e.status = 'COMPLETED'
-                """
-            ).fetchall()
+                """).fetchall()
 
         groups: Dict[tuple, List[sqlite3.Row]] = {}
         for row in rows:
@@ -416,7 +454,9 @@ class StatsEngine:
         for key, group_rows in groups.items():
             direction, vol_bucket, vw_bucket, open_interest_bucket, regime = key
             sample_size = len(group_rows)
-            pullbacks = [safe_float(row["pullback_or_bounce_60m"]) for row in group_rows]
+            pullbacks = [
+                safe_float(row["pullback_or_bounce_60m"]) for row in group_rows
+            ]
             continuations = [safe_float(row["max_favorable_60m"]) for row in group_rows]
             return_30 = [safe_float(row["future_return_30m"]) for row in group_rows]
             return_60 = [safe_float(row["future_return_60m"]) for row in group_rows]
@@ -451,7 +491,9 @@ class StatsEngine:
                     "median_return_120m": self.median(return_120),
                     "avg_max_adverse_60m": self.average(adverse_60),
                     "avg_max_favorable_60m": self.average(favorable_60),
-                    "bias": self.bias(direction, sample_size, pullback_3, continuation_3, avg_60),
+                    "bias": self.bias(
+                        direction, sample_size, pullback_3, continuation_3, avg_60
+                    ),
                     "confidence": self.confidence(sample_size),
                     "updated_at_ms": now_ms,
                 }

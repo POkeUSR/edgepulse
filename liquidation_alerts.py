@@ -1,5 +1,5 @@
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 
 def safe_float(value: Any, default: float = 0.0) -> float:

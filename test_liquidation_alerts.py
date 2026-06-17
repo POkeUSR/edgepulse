@@ -9,8 +9,7 @@ from liquidation_alerts import cooldown_allows, detect_liquidation_alert
 def make_market_context(prices, current_price=None):
     now_ms = time.time() * 1000
     timestamps = [
-        now_ms - (len(prices) - index - 1) * 60_000
-        for index in range(len(prices))
+        now_ms - (len(prices) - index - 1) * 60_000 for index in range(len(prices))
     ]
     return {
         "realtime": {

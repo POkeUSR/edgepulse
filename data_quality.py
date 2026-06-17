@@ -2,7 +2,6 @@ import time
 from dataclasses import asdict, dataclass
 from typing import Any, Dict, List, Optional
 
-
 MAX_HISTORY_GAP_MS = 150_000
 MAX_HISTORY_STALENESS_MS = 120_000
 MAX_REALTIME_STALENESS_MS = 180_000
@@ -149,22 +148,28 @@ def assess_context_quality(
         skip_reasons.append("history_gapped")
     elif history["status"] == "non_monotonic":
         skip_reasons.append("history_non_monotonic")
-    elif history["status"] == "insufficient" and "insufficient_history" not in skip_reasons:
+    elif (
+        history["status"] == "insufficient"
+        and "insufficient_history" not in skip_reasons
+    ):
         skip_reasons.append("insufficient_history")
 
-    has_depth = safe_float(realtime.get("bid_depth")) > 0 and safe_float(
-        realtime.get("ask_depth")
-    ) > 0
+    has_depth = (
+        safe_float(realtime.get("bid_depth")) > 0
+        and safe_float(realtime.get("ask_depth")) > 0
+    )
 
     report = DataQualityReport(
         symbol=symbol,
         is_usable=not skip_reasons,
-        last_update_age_ms=round(last_update_age_ms, 2)
-        if last_update_age_ms is not None
-        else None,
-        history_latest_age_ms=round(history["latest_age_ms"], 2)
-        if history["latest_age_ms"] is not None
-        else None,
+        last_update_age_ms=(
+            round(last_update_age_ms, 2) if last_update_age_ms is not None else None
+        ),
+        history_latest_age_ms=(
+            round(history["latest_age_ms"], 2)
+            if history["latest_age_ms"] is not None
+            else None
+        ),
         history_fresh=history["status"] == "fresh",
         history_monotonic=history["monotonic"],
         history_gap_count=history["gap_count"],
