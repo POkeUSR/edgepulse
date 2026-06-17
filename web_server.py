@@ -467,6 +467,153 @@ async def health_report_api():
     return await build_health_report()
 
 
+def alert_timestamp(alert: dict) -> float:
+    try:
+        return float(alert.get("timestamp") or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+async def recent_stream_alerts(count: int = 1000) -> list[dict]:
+    alerts = []
+    entries = await redis_client.xrevrange("signal_analytics", count=count)
+    for _, fields in entries:
+        raw = fields.get("data")
+        if not raw:
+            continue
+        try:
+            alerts.append(json.loads(raw))
+        except json.JSONDecodeError:
+            continue
+    return alerts
+
+
+def pick_by_symbol(items: list[dict], symbol: str | None) -> dict | None:
+    if symbol:
+        for item in items:
+            if item.get("symbol") == symbol:
+                return item
+    return items[0] if items else None
+
+
+def build_presentation_reasoning(primary: dict | None, liq: dict | None) -> list[str]:
+    if not primary:
+        return ["Waiting for a high-priority market event."]
+
+    reasons = []
+    direction = str(primary.get("direction") or "").upper()
+    change_pct = primary.get("change_pct")
+    volume_ratio = primary.get("volume_ratio_60m")
+    window = primary.get("window_minutes")
+
+    if change_pct is not None:
+        reasons.append(f"Price moved {change_pct}% {direction.lower()} from reference.")
+    if volume_ratio is not None:
+        reasons.append(f"Volume is {volume_ratio}x above the recent baseline.")
+    if window is not None:
+        reasons.append(f"Move happened inside the {window}m event window.")
+    if liq:
+        reasons.append("Liquidation pressure is available as market context.")
+    if not reasons:
+        reasons.extend(primary.get("reasoning") or [])
+    return reasons[:4]
+
+
+@app.get("/api/presentation-state")
+async def presentation_state_api():
+    """Return one assembled first-screen state for the presentation dashboard."""
+    try:
+        stream_alerts = await recent_stream_alerts(1000)
+        super_alerts = [alert for alert in stream_alerts if alert.get("type") == "super_alert"]
+        liquidation_alerts = [
+            alert for alert in stream_alerts if alert.get("type") == "liquidation_alert"
+        ]
+        normal_alerts = [alert for alert in stream_alerts if not alert.get("type")]
+
+        if DEMO_MODE:
+            demo_symbols = {"XRPUSDT", "SUIUSDT", "SOLUSDT", "DOGEUSDT", "PEPEUSDT"}
+            demo_super_alerts = [
+                alert for alert in super_alerts if alert.get("symbol") in demo_symbols
+            ]
+            demo_liquidation_alerts = [
+                alert for alert in liquidation_alerts if alert.get("symbol") in demo_symbols
+            ]
+            primary = max(demo_super_alerts or super_alerts, key=alert_timestamp, default=None)
+            liquidation_contexts = demo_liquidation_alerts or liquidation_alerts
+        else:
+            primary = max(super_alerts, key=alert_timestamp, default=None)
+            liquidation_contexts = liquidation_alerts
+
+        if not primary and normal_alerts:
+            primary = max(normal_alerts, key=lambda alert: float(alert.get("score") or 0))
+
+        symbol = primary.get("symbol") if primary else None
+        if symbol and not primary.get("price"):
+            realtime = await redis_client.hgetall(f"realtime:{symbol}")
+            price = realtime.get("last_price")
+            if price:
+                primary["price"] = float(price)
+
+        liquidation_context = pick_by_symbol(liquidation_contexts, symbol)
+
+        stat_events = [dict(event) for event in event_store.get_recent_events(50)]
+        statistical_event = pick_by_symbol(stat_events, symbol)
+        if statistical_event:
+            statistical_event["stats"] = event_store.get_matching_stats(statistical_event)
+
+        liq_ai_events = []
+        for event in event_store.get_recent_liquidation_events(50):
+            item = dict(event)
+            stats = event_store.get_liquidation_similarity_stats(
+                item, LIQUIDATION_DECISION_WINDOW_MINUTES
+            ) or event_store.get_matching_liquidation_stats(item) or {}
+            decision = decide_liquidation_signal(item, stats)
+            item["stats"] = stats
+            item["decision"] = decision
+            item["signal"] = decision.get("signal")
+            item["confidence"] = decision.get("confidence")
+            item["continuation_probability"] = stats.get("continuation_probability")
+            item["mean_reversion_probability"] = stats.get("mean_reversion_probability")
+            item["sample_size"] = stats.get("sample_size")
+            liq_ai_events.append(item)
+
+        liquidation_ai = pick_by_symbol(liq_ai_events, symbol)
+        if not liquidation_ai:
+            liquidation_ai = next(
+                (
+                    event
+                    for event in liq_ai_events
+                    if event.get("signal") in {"LONG", "SHORT"}
+                ),
+                liq_ai_events[0] if liq_ai_events else None,
+            )
+
+        decision = (liquidation_ai or {}).get("decision") or {}
+        signal = decision.get("signal") or (liquidation_ai or {}).get("signal") or "WATCH"
+        confidence = (
+            decision.get("confidence") or (liquidation_ai or {}).get("confidence") or "LOW"
+        )
+
+        return {
+            "demo_mode": DEMO_MODE,
+            "generated_at": time.time() * 1000,
+            "primary_alert": primary,
+            "why_it_matters": build_presentation_reasoning(primary, liquidation_context),
+            "liquidation_context": liquidation_context,
+            "statistical_event": statistical_event,
+            "liquidation_ai": liquidation_ai,
+            "decision": {
+                "signal": signal,
+                "confidence": confidence,
+                "mode": decision.get("mode") or (liquidation_ai or {}).get("mode"),
+                "expected_window": decision.get("expected_window") or "60m",
+            },
+        }
+    except Exception as e:
+        logger.error(f"Presentation state API error: {e}")
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+
 @app.get("/api/recent-alerts")
 async def recent_alerts_api(limit: int = 100, min_score: float = 0):
     """Return recent scanner alerts stored in Redis Stream."""

@@ -198,6 +198,33 @@
             background: rgba(0, 0, 0, 0.22);
         }
 
+        .presentation-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.8fr);
+            gap: 0.75rem;
+        }
+
+        .presentation-main {
+            min-height: 312px;
+        }
+
+        .presentation-side {
+            min-height: 150px;
+        }
+
+        .decision-badge {
+            min-width: 116px;
+            border: 1px solid var(--border);
+            background: rgba(0, 0, 0, 0.34);
+            text-align: center;
+        }
+
+        .mode-badge {
+            border: 1px solid var(--border);
+            color: var(--muted);
+            background: rgba(0, 0, 0, 0.24);
+        }
+
         #status-bar {
             opacity: 0.82;
         }
@@ -277,6 +304,10 @@
         }
 
         @media (max-width: 640px) {
+            .presentation-grid {
+                grid-template-columns: 1fr;
+            }
+
             .glass-panel {
                 backdrop-filter: blur(6px);
                 box-shadow: 0 0 0 1px rgba(0, 243, 255, 0.03), 0 16px 48px rgba(0, 0, 0, 0.28);
@@ -298,6 +329,40 @@
 </head>
 <body>
     <main class="relative z-10 mx-auto max-w-[1500px] px-3 py-4 sm:px-4 lg:px-6">
+        <section id="presentation-section" class="mb-6">
+            <div class="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <h1 class="text-lg text-white sm:text-xl">Market Event Now</h1>
+                    <p class="mt-1 text-[10px] uppercase text-[var(--muted)]">Event, evidence, historical edge, and decision support</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <span id="presentation-mode" class="mode-badge px-3 py-2 text-[10px] font-bold uppercase">loading</span>
+                    <span id="presentation-updated" class="terminal-label">syncing</span>
+                </div>
+            </div>
+            <div class="presentation-grid">
+                <article id="presentation-primary" class="presentation-main glass-panel border-l-2 border-l-[var(--warning)] p-4">
+                    <div class="flex h-full items-center justify-center text-center text-xs uppercase text-[var(--muted)]">
+                        Waiting for market event...
+                    </div>
+                </article>
+                <div class="grid grid-cols-1 gap-3">
+                    <article id="presentation-decision" class="presentation-side glass-panel p-4">
+                        <div class="text-xs uppercase text-[var(--muted)]">Decision Support</div>
+                        <div class="mt-4 text-sm text-[var(--muted)]">Waiting for statistical context.</div>
+                    </article>
+                    <article id="presentation-edge" class="presentation-side glass-panel p-4">
+                        <div class="text-xs uppercase text-[var(--muted)]">Historical Edge</div>
+                        <div class="mt-4 text-sm text-[var(--muted)]">Waiting for outcomes.</div>
+                    </article>
+                    <article id="presentation-liquidation" class="presentation-side glass-panel p-4">
+                        <div class="text-xs uppercase text-[var(--muted)]">Liquidation Context</div>
+                        <div class="mt-4 text-sm text-[var(--muted)]">Waiting for liquidation pressure.</div>
+                    </article>
+                </div>
+            </div>
+        </section>
+
         <section id="high-alerts-section" class="mb-6 hidden">
             <div class="mb-4 flex items-center justify-between gap-3">
                 <div>
@@ -451,6 +516,12 @@
         const liquidationAiCount = document.getElementById('liquidation-ai-count');
         const highAlertsSection = document.getElementById('high-alerts-section');
         const highAlertsGrid = document.getElementById('high-alerts-grid');
+        const presentationPrimary = document.getElementById('presentation-primary');
+        const presentationDecision = document.getElementById('presentation-decision');
+        const presentationEdge = document.getElementById('presentation-edge');
+        const presentationLiquidation = document.getElementById('presentation-liquidation');
+        const presentationMode = document.getElementById('presentation-mode');
+        const presentationUpdated = document.getElementById('presentation-updated');
         const alertCount = document.getElementById('alert-count');
         const highAlertCount = document.getElementById('high-alert-count');
         const loadingAlert = document.getElementById('loading-alert');
@@ -720,7 +791,7 @@
 
         function formatPrice(price) {
             const value = Number(price);
-            if (!Number.isFinite(value)) return String(price);
+            if (!Number.isFinite(value)) return 'N/A';
             const decimals = value < 0.01 ? 8 : value < 1 ? 5 : value < 10 ? 4 : 2;
             return value.toLocaleString(undefined, {
                 minimumFractionDigits: 0,
@@ -759,6 +830,199 @@
                 '"': '&quot;',
                 "'": '&#039;'
             }[char]));
+        }
+
+        function presentationSignalClass(signal) {
+            if (signal === 'LONG' || signal === 'BUY') return 'text-[var(--success)]';
+            if (signal === 'SHORT' || signal === 'SELL') return 'text-[var(--error)]';
+            return 'text-[var(--warning)]';
+        }
+
+        function pctText(value) {
+            const number = Number(value);
+            if (!Number.isFinite(number)) return 'N/A';
+            const sign = number > 0 ? '+' : '';
+            return `${sign}${number.toFixed(2)}%`;
+        }
+
+        function renderEvidenceChips(items) {
+            const values = Array.isArray(items) && items.length ? items : ['Waiting for confirmed evidence'];
+            return values.slice(0, 4).map(item => (
+                `<span class="neo-chip px-2 py-1 text-[10px]">${escapeHtml(item)}</span>`
+            )).join('');
+        }
+
+        function renderPresentationPrimary(state) {
+            const alert = state.primary_alert || {};
+            if (!alert.symbol) {
+                return `
+                    <div class="flex h-full items-center justify-center text-center text-xs uppercase text-[var(--muted)]">
+                        Waiting for high-priority market event...
+                    </div>
+                `;
+            }
+            const direction = String(alert.direction || 'N/A').toUpperCase();
+            const isDown = direction === 'DOWN' || direction === 'SHORT';
+            const accent = isDown ? 'var(--error)' : 'var(--success)';
+            const change = alert.change_pct !== undefined ? `${escapeHtml(alert.change_pct)}%` : `score ${escapeHtml(alert.score || 'N/A')}`;
+            return `
+                <div class="flex h-full flex-col justify-between gap-5">
+                    <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                        <div class="min-w-0">
+                            <div class="mb-3 inline-flex border px-2 py-1 text-[10px] font-bold uppercase" style="border-color: ${accent}; color: ${accent};">
+                                ${escapeHtml(alert.type || 'market_signal')}
+                            </div>
+                            <h2 class="truncate-soft text-3xl font-bold text-white sm:text-4xl">${escapeHtml(alert.symbol)}</h2>
+                            <p class="mt-2 text-xs uppercase text-[var(--muted)]">Updated ${formatTime(alert.timestamp || state.generated_at)}</p>
+                        </div>
+                        <div class="decision-badge px-4 py-3" style="border-color: ${accent};">
+                            <div class="text-[10px] uppercase text-[var(--muted)]">${escapeHtml(direction)}</div>
+                            <div class="mt-1 text-2xl font-bold" style="color: ${accent};">${change}</div>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 text-[10px] uppercase md:grid-cols-4">
+                        <div class="quiet-box p-3">
+                            <div class="text-[var(--muted)]">Price</div>
+                            <div class="metric-value text-sm">${formatPrice(alert.price)}</div>
+                        </div>
+                        <div class="quiet-box p-3">
+                            <div class="text-[var(--muted)]">Window</div>
+                            <div class="metric-value text-sm">${escapeHtml(alert.window_minutes || 'N/A')}m</div>
+                        </div>
+                        <div class="quiet-box p-3">
+                            <div class="text-[var(--muted)]">Volume</div>
+                            <div class="metric-value text-sm">${escapeHtml(alert.volume_ratio_60m || 'N/A')}x</div>
+                        </div>
+                        <div class="quiet-box p-3">
+                            <div class="text-[var(--muted)]">Reference</div>
+                            <div class="metric-value text-sm">${formatPrice(alert.reference_price)}</div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="mb-2 text-[10px] uppercase text-[var(--muted)]">Why It Matters</div>
+                        <div class="flex flex-wrap gap-2">${renderEvidenceChips(state.why_it_matters)}</div>
+                    </div>
+                    <button class="neo-btn w-full px-4 py-3 text-xs font-bold" onclick="openChart('${escapeHtml(alert.symbol)}')">trading<b>view</b></button>
+                </div>
+            `;
+        }
+
+        function renderPresentationDecision(state) {
+            const decision = state.decision || {};
+            const signal = String(decision.signal || 'WATCH').toUpperCase();
+            const confidence = decision.confidence || 'LOW';
+            const mode = decision.mode || 'NO_EDGE';
+            return `
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <div class="text-xs uppercase text-[var(--muted)]">Decision Support</div>
+                        <div class="mt-3 text-3xl font-bold ${presentationSignalClass(signal)}">${escapeHtml(signal)}</div>
+                    </div>
+                    <div class="decision-badge px-3 py-2">
+                        <div class="text-[10px] uppercase text-[var(--muted)]">Confidence</div>
+                        <div class="metric-value">${escapeHtml(confidence)}</div>
+                    </div>
+                </div>
+                <div class="mt-4 grid grid-cols-2 gap-2 text-[10px] uppercase">
+                    <div class="quiet-box p-2">
+                        <div class="text-[var(--muted)]">Mode</div>
+                        <div class="metric-value truncate-soft">${escapeHtml(mode)}</div>
+                    </div>
+                    <div class="quiet-box p-2">
+                        <div class="text-[var(--muted)]">Window</div>
+                        <div class="metric-value">${escapeHtml(decision.expected_window || '60m')}</div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderPresentationEdge(state) {
+            const ai = state.liquidation_ai || {};
+            const stat = state.statistical_event || {};
+            const continuation = ai.continuation_probability ?? ai.stats?.continuation_probability;
+            const meanReversion = ai.mean_reversion_probability ?? ai.stats?.mean_reversion_probability;
+            const sample = ai.sample_size ?? ai.stats?.sample_size ?? stat.stats?.sample_size ?? 'N/A';
+            const after60 = stat.future_return_60m;
+            return `
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <div class="text-xs uppercase text-[var(--muted)]">Historical Edge</div>
+                        <div class="mt-2 text-sm font-bold text-white">${escapeHtml(ai.symbol || stat.symbol || 'N/A')}</div>
+                    </div>
+                    <div class="text-right text-[10px] uppercase text-[var(--muted)]">Sample <span class="metric-value">${escapeHtml(sample)}</span></div>
+                </div>
+                <div class="mt-4 grid grid-cols-3 gap-2 text-[10px] uppercase">
+                    <div class="quiet-box p-2">
+                        <div class="text-[var(--muted)]">Continuation</div>
+                        <div class="metric-value">${escapeHtml(continuation ?? 'N/A')}${continuation === undefined || continuation === null ? '' : '%'}</div>
+                    </div>
+                    <div class="quiet-box p-2">
+                        <div class="text-[var(--muted)]">Mean Rev</div>
+                        <div class="metric-value">${escapeHtml(meanReversion ?? 'N/A')}${meanReversion === undefined || meanReversion === null ? '' : '%'}</div>
+                    </div>
+                    <div class="quiet-box p-2">
+                        <div class="text-[var(--muted)]">After 60m</div>
+                        <div class="metric-value">${pctText(after60)}</div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderPresentationLiquidation(state) {
+            const liq = state.liquidation_context || {};
+            if (!liq.symbol) {
+                return `
+                    <div class="text-xs uppercase text-[var(--muted)]">Liquidation Context</div>
+                    <div class="mt-4 text-sm text-[var(--muted)]">No confirmed liquidation pressure in the current presentation state.</div>
+                `;
+            }
+            return `
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <div class="text-xs uppercase text-[var(--muted)]">Liquidation Context</div>
+                        <div class="mt-2 text-sm font-bold text-white">${escapeHtml(liq.symbol)} ${escapeHtml(liq.direction || '')}</div>
+                    </div>
+                    <div class="decision-badge px-3 py-2">
+                        <div class="text-[10px] uppercase text-[var(--muted)]">Total</div>
+                        <div class="metric-value">${formatUsd(liq.total_liq_usd || liq.total_liq_usd_5m || 0)}</div>
+                    </div>
+                </div>
+                <div class="mt-4 grid grid-cols-3 gap-2 text-[10px] uppercase">
+                    <div class="quiet-box p-2">
+                        <div class="text-[var(--muted)]">Imbalance</div>
+                        <div class="metric-value">${escapeHtml(liq.imbalance_ratio || liq.liq_imbalance_ratio || 'N/A')}x</div>
+                    </div>
+                    <div class="quiet-box p-2">
+                        <div class="text-[var(--muted)]">5m Move</div>
+                        <div class="metric-value">${pctText(liq.price_change_5m_pct || liq.price_change_5m)}</div>
+                    </div>
+                    <div class="quiet-box p-2">
+                        <div class="text-[var(--muted)]">Price</div>
+                        <div class="metric-value">${formatPrice(liq.price || liq.event_price)}</div>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function hydratePresentationState() {
+            try {
+                const response = await fetch('/api/presentation-state');
+                if (!response.ok) return;
+                const state = await response.json();
+                if (presentationMode) {
+                    presentationMode.textContent = state.demo_mode ? 'DEMO MODE' : 'LIVE MODE';
+                    presentationMode.style.borderColor = state.demo_mode ? 'var(--warning)' : 'var(--success)';
+                    presentationMode.style.color = state.demo_mode ? 'var(--warning)' : 'var(--success)';
+                }
+                if (presentationUpdated) presentationUpdated.textContent = `updated ${formatTime(state.generated_at)}`;
+                if (presentationPrimary) presentationPrimary.innerHTML = renderPresentationPrimary(state);
+                if (presentationDecision) presentationDecision.innerHTML = renderPresentationDecision(state);
+                if (presentationEdge) presentationEdge.innerHTML = renderPresentationEdge(state);
+                if (presentationLiquidation) presentationLiquidation.innerHTML = renderPresentationLiquidation(state);
+                if (state.primary_alert) hideLoadingAlert();
+            } catch (error) {
+                console.error('Presentation state unavailable:', error);
+            }
         }
 
         function tierClass(tier) {
@@ -877,6 +1141,9 @@
                 console.error('Recent alerts unavailable:', error);
             }
         }
+
+        hydratePresentationState();
+        setInterval(hydratePresentationState, 10000);
 
         hydrateRecentAlerts();
         setInterval(hydrateRecentAlerts, 10000);
