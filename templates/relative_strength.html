@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Alt Leaders vs BTC</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #050505;
+            --panel: rgba(8, 13, 14, 0.9);
+            --panel-soft: rgba(12, 18, 20, 0.72);
+            --line: rgba(137, 164, 166, 0.2);
+            --text: #e8f0f0;
+            --muted: #87979b;
+            --accent: #00f3ff;
+            --success: #00ff9d;
+            --warning: #eab308;
+            --danger: #ff4d5d;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background:
+                linear-gradient(120deg, rgba(0, 243, 255, 0.04), rgba(0, 255, 157, 0.025), rgba(234, 179, 8, 0.018)),
+                var(--bg);
+            color: var(--text);
+            font-family: "JetBrains Mono", monospace;
+        }
+
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            background:
+                linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.05) 50%),
+                linear-gradient(90deg, rgba(255, 0, 0, 0.012), rgba(0, 255, 0, 0.006), rgba(0, 0, 255, 0.012));
+            background-size: 100% 2px, 3px 100%;
+            pointer-events: none;
+        }
+
+        main {
+            position: relative;
+            z-index: 1;
+            width: min(1380px, calc(100% - 24px));
+            margin: 0 auto;
+            padding: 18px 0 34px;
+        }
+
+        h1, h2, p { margin: 0; }
+
+        h1, h2 {
+            font-family: "Unbounded", sans-serif;
+            letter-spacing: 0;
+            text-transform: uppercase;
+        }
+
+        h1 {
+            font-size: 22px;
+            line-height: 1.2;
+        }
+
+        h2 {
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        a {
+            color: inherit;
+            text-decoration: none;
+        }
+
+        header {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 14px;
+            margin-bottom: 16px;
+        }
+
+        .actions, .filters, .summary {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .button, select, input {
+            min-height: 38px;
+            border: 1px solid var(--line);
+            background: rgba(0, 0, 0, 0.28);
+            color: var(--text);
+            font: inherit;
+            font-size: 12px;
+            border-radius: 6px;
+        }
+
+        .button {
+            display: inline-flex;
+            align-items: center;
+            padding: 0 12px;
+            text-transform: uppercase;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        .button:hover, select:hover, input:hover {
+            border-color: var(--accent);
+        }
+
+        select, input {
+            padding: 0 10px;
+        }
+
+        input {
+            width: 96px;
+        }
+
+        .panel {
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            backdrop-filter: blur(10px);
+        }
+
+        .toolbar {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 12px;
+            align-items: end;
+            padding: 12px;
+            margin-bottom: 12px;
+        }
+
+        .settings {
+            display: grid;
+            gap: 10px;
+        }
+
+        .presets {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .preset {
+            min-height: 30px;
+            padding: 0 10px;
+            font-size: 10px;
+        }
+
+        .preset.active {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .window-buttons {
+            display: inline-flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .window-button {
+            min-width: 48px;
+            min-height: 38px;
+            justify-content: center;
+            padding: 0 10px;
+        }
+
+        .window-button.active {
+            border-color: var(--accent);
+            color: var(--accent);
+            background: rgba(0, 243, 255, 0.08);
+        }
+
+        .field {
+            display: grid;
+            gap: 5px;
+        }
+
+        .field label {
+            color: var(--muted);
+            font-size: 10px;
+            text-transform: uppercase;
+        }
+
+        .summary {
+            margin-bottom: 12px;
+        }
+
+        .metric {
+            min-width: 164px;
+            flex: 1 1 164px;
+            padding: 12px;
+        }
+
+        .metric-label {
+            color: var(--muted);
+            font-size: 10px;
+            text-transform: uppercase;
+        }
+
+        .metric-value {
+            margin-top: 7px;
+            color: var(--accent);
+            font-size: 20px;
+            font-weight: 800;
+        }
+
+        .metric-value.positive { color: var(--success); }
+        .metric-value.warning { color: var(--warning); }
+        .metric-value.danger { color: var(--danger); }
+
+        .table-wrap {
+            overflow-x: auto;
+            padding: 6px;
+        }
+
+        table {
+            width: 100%;
+            min-width: 940px;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+
+        th, td {
+            padding: 11px 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+            text-align: left;
+            white-space: nowrap;
+        }
+
+        th {
+            color: var(--muted);
+            font-size: 10px;
+            text-transform: uppercase;
+            font-weight: 600;
+        }
+
+        tbody tr:hover {
+            background: rgba(0, 243, 255, 0.045);
+        }
+
+        .symbol-link {
+            color: var(--accent);
+            font-weight: 800;
+            text-decoration: underline;
+            text-decoration-color: transparent;
+            text-underline-offset: 4px;
+        }
+
+        .symbol-link:hover {
+            text-decoration-color: var(--accent);
+        }
+
+        .positive { color: var(--success); }
+        .warning { color: var(--warning); }
+        .muted { color: var(--muted); }
+        .right { text-align: right; }
+
+        .status {
+            color: var(--muted);
+            font-size: 11px;
+            text-transform: uppercase;
+        }
+
+        .row-actions {
+            display: flex;
+            justify-content: flex-start;
+            gap: 6px;
+        }
+
+        .analyze-button {
+            min-height: 30px;
+            padding: 0 10px;
+            font-size: 10px;
+        }
+
+        .toast {
+            position: fixed;
+            right: 18px;
+            bottom: 18px;
+            z-index: 10;
+            max-width: min(360px, calc(100vw - 36px));
+            padding: 12px 14px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: rgba(5, 5, 5, 0.94);
+            color: var(--text);
+            font-size: 11px;
+            line-height: 1.45;
+            opacity: 0;
+            transform: translateY(8px);
+            pointer-events: none;
+            transition: opacity 140ms ease, transform 140ms ease;
+        }
+
+        .toast.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .empty {
+            padding: 28px 10px;
+            color: var(--muted);
+            text-align: center;
+        }
+
+        @media (max-width: 760px) {
+            header, .toolbar {
+                grid-template-columns: 1fr;
+                flex-direction: column;
+            }
+
+            .toolbar {
+                align-items: stretch;
+            }
+
+            .actions {
+                justify-content: flex-start;
+            }
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <header>
+            <div>
+                <h1>Alt Leaders vs BTC</h1>
+                <p class="status">Relative strength scanner by selected window</p>
+            </div>
+            <div class="actions">
+                <a class="button" href="/">Dashboard</a>
+                <a class="button" href="/health-report" target="_blank" rel="noopener">Health</a>
+            </div>
+        </header>
+
+        <section class="toolbar panel">
+            <div class="settings">
+                <div class="filters">
+                    <div class="field">
+                        <label>Window</label>
+                        <input id="window" type="hidden" value="15m">
+                        <div class="window-buttons" aria-label="Window">
+                            <button class="button window-button" type="button" data-window="5m">5m</button>
+                            <button class="button window-button active" type="button" data-window="15m">15m</button>
+                            <button class="button window-button" type="button" data-window="1h">1h</button>
+                            <button class="button window-button" type="button" data-window="4h">4h</button>
+                            <button class="button window-button" type="button" data-window="24h">24h</button>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label for="min-alt-change">ALT min %</label>
+                        <input id="min-alt-change" type="number" min="-100" max="1000" step="0.1" value="1">
+                    </div>
+                    <div class="field">
+                        <label for="min-excess">Excess min %</label>
+                        <input id="min-excess" type="number" min="-100" max="1000" step="0.1" value="0">
+                    </div>
+                    <div class="field">
+                        <label for="limit">Limit</label>
+                        <select id="limit">
+                            <option value="25">25</option>
+                            <option value="50" selected>50</option>
+                            <option value="100">100</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="presets" aria-label="Filter presets">
+                    <button class="button preset active" type="button" data-alt="1" data-excess="0">test 1%</button>
+                    <button class="button preset" type="button" data-alt="-100" data-excess="1">btc down</button>
+                    <button class="button preset" type="button" data-alt="2" data-excess="1">active 2%</button>
+                    <button class="button preset" type="button" data-alt="5" data-excess="3">strong 5%</button>
+                    <button class="button preset" type="button" data-alt="0" data-excess="0">all green</button>
+                </div>
+            </div>
+            <div class="status" id="updated-at">syncing...</div>
+        </section>
+
+        <section class="summary">
+            <article class="metric panel">
+                <div class="metric-label">BTC change</div>
+                <div class="metric-value" id="btc-change">--</div>
+            </article>
+            <article class="metric panel">
+                <div class="metric-label">Matched alts</div>
+                <div class="metric-value" id="matched-count">--</div>
+            </article>
+            <article class="metric panel">
+                <div class="metric-label">Leader</div>
+                <div class="metric-value" id="leader">--</div>
+            </article>
+            <article class="metric panel">
+                <div class="metric-label">Avg excess</div>
+                <div class="metric-value" id="avg-excess">--</div>
+            </article>
+        </section>
+
+        <section class="panel table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Rank</th>
+                        <th>Symbol</th>
+                        <th>Action</th>
+                        <th class="right">BTC Change</th>
+                        <th class="right">ALT Change</th>
+                        <th class="right">Excess</th>
+                        <th class="right">Ratio</th>
+                        <th class="right">Volume Ratio</th>
+                        <th class="right">Last Price</th>
+                        <th>Quality</th>
+                    </tr>
+                </thead>
+                <tbody id="leaders-body">
+                    <tr><td colspan="10" class="empty">Loading relative strength...</td></tr>
+                </tbody>
+            </table>
+        </section>
+        <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </main>
+
+    <script>
+        const controls = {
+            window: document.getElementById("window"),
+            minAltChange: document.getElementById("min-alt-change"),
+            minExcess: document.getElementById("min-excess"),
+            limit: document.getElementById("limit"),
+        };
+        const presets = Array.from(document.querySelectorAll(".preset"));
+        const windowButtons = Array.from(document.querySelectorAll(".window-button"));
+        const body = document.getElementById("leaders-body");
+        const toast = document.getElementById("toast");
+        let refreshTimer = null;
+        let toastTimer = null;
+
+        function formatPct(value) {
+            if (value === null || value === undefined || Number.isNaN(Number(value))) return "--";
+            const number = Number(value);
+            return `${number >= 0 ? "+" : ""}${number.toFixed(2)}%`;
+        }
+
+        function formatNumber(value, digits = 2) {
+            if (value === null || value === undefined || Number.isNaN(Number(value))) return "--";
+            return Number(value).toFixed(digits);
+        }
+
+        function formatPrice(value) {
+            if (value === null || value === undefined || Number.isNaN(Number(value))) return "--";
+            const number = Number(value);
+            if (number >= 100) return number.toFixed(2);
+            if (number >= 1) return number.toFixed(4);
+            return number.toPrecision(6);
+        }
+
+        function valueClass(value) {
+            if (value >= 5) return "positive";
+            if (value >= 3) return "warning";
+            return "";
+        }
+
+        function escapeHtml(value) {
+            return String(value ?? "")
+                .replaceAll("&", "&amp;")
+                .replaceAll("<", "&lt;")
+                .replaceAll(">", "&gt;")
+                .replaceAll('"', "&quot;")
+                .replaceAll("'", "&#039;");
+        }
+
+        function tokenName(symbol) {
+            return String(symbol || "").replace(/USDT$/, "");
+        }
+
+        function buildPerplexityPrompt(symbol) {
+            const token = tokenName(symbol);
+            return `Анализируй криптотокен ${token} как опытный трейдер.
+Дай ответ ТОЛЬКО в следующем формате:
+
+## 📊 Ключевые выводы для торговли
+[Только 5-7 кратких пунктов в таблице: параметр | вывод]
+
+## 🎯 Трейдерские рекомендации
+
+### ✅ Позитивные сигналы
+[3-4 коротких пункта]
+
+### ⚠️ Риски
+[3-4 коротких пункта]
+
+### 💡 Стратегия
+| Тип трейдера | Действие |
+|-------------|----------|
+| Скейлер/дня | [1-2 строки] |
+| Свинг-трейдер | [1-2 строки] |
+| Долгосрочный | [1-2 строки] |
+| Новичок | [1-2 строки] |
+
+## 📌 Итоговый вывод
+[2-3 строки: характеристика токена + подходит ли]
+Рекомендация: [1-2 строки: размер позиции + что отслеживать]
+
+НЕ пиши сводку, цену, новости, токеномику — только стратегию и выводы.`;
+        }
+
+        function showToast(message) {
+            toast.textContent = message;
+            toast.classList.add("show");
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.remove("show");
+            }, 4200);
+        }
+
+        function copyTextWithTextarea(text) {
+            const textarea = document.createElement("textarea");
+            textarea.value = text;
+            textarea.setAttribute("readonly", "");
+            textarea.style.position = "fixed";
+            textarea.style.left = "-9999px";
+            document.body.appendChild(textarea);
+            textarea.select();
+            const ok = document.execCommand("copy");
+            textarea.remove();
+            return ok;
+        }
+
+        async function copyText(text) {
+            if (copyTextWithTextarea(text)) return;
+
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(text);
+                return;
+            }
+
+            throw new Error("clipboard unavailable");
+        }
+
+        async function analyzeInPerplexity(symbol) {
+            const prompt = buildPerplexityPrompt(symbol);
+            let copied = false;
+            try {
+                await copyText(prompt);
+                copied = true;
+            } catch (error) {
+                copied = false;
+            }
+
+            const popup = window.open("https://www.perplexity.ai/", "_blank");
+            if (popup) popup.opener = null;
+
+            if (copied && popup) {
+                showToast(`Промт для ${tokenName(symbol)} скопирован в буфер. Вставь его в Perplexity.`);
+            } else if (copied) {
+                showToast(`Промт для ${tokenName(symbol)} скопирован, но новая вкладка заблокирована. Открой Perplexity вручную.`);
+            } else if (popup) {
+                showToast(`Perplexity открыт, но буфер обмена недоступен. Попробуй еще раз с localhost/HTTPS.`);
+            } else {
+                showToast(`Новая вкладка и буфер обмена заблокированы. Попробуй еще раз с localhost/HTTPS.`);
+            }
+        }
+
+        function queryString() {
+            const params = new URLSearchParams({
+                window: controls.window.value,
+                min_alt_change: controls.minAltChange.value,
+                min_excess: controls.minExcess.value,
+                limit: controls.limit.value,
+            });
+            return params.toString();
+        }
+
+        function updatePresetState() {
+            presets.forEach((preset) => {
+                const isActive = preset.dataset.alt === controls.minAltChange.value
+                    && preset.dataset.excess === controls.minExcess.value;
+                preset.classList.toggle("active", isActive);
+            });
+        }
+
+        function updateWindowState() {
+            windowButtons.forEach((button) => {
+                button.classList.toggle("active", button.dataset.window === controls.window.value);
+            });
+        }
+
+        function renderSummary(data) {
+            const summary = data.summary || {};
+            document.getElementById("btc-change").textContent = formatPct(summary.btc_change_pct);
+            document.getElementById("matched-count").textContent = summary.matched_count ?? "--";
+            document.getElementById("leader").textContent = summary.leader || "--";
+            document.getElementById("avg-excess").textContent = formatPct(summary.average_excess_return_pct);
+            document.getElementById("updated-at").textContent = `updated ${new Date().toLocaleTimeString()}`;
+        }
+
+        function renderRows(rows) {
+            if (!rows.length) {
+                body.innerHTML = `<tr><td colspan="10" class="empty">No leaders match the selected filters.</td></tr>`;
+                return;
+            }
+
+            body.innerHTML = rows.map((row) => {
+                const quality = row.quality?.is_usable ? "OK" : (row.quality?.skip_reasons || ["WARN"]).join(", ");
+                const safeSymbol = escapeHtml(row.symbol);
+                return `
+                    <tr>
+                        <td>${row.rank}</td>
+                        <td>
+                            <a class="symbol-link" href="${row.tradingview_url}" target="_blank" rel="noopener noreferrer">${safeSymbol}</a>
+                        </td>
+                        <td>
+                            <div class="row-actions">
+                                <button class="button analyze-button" type="button" data-analyze-symbol="${safeSymbol}">Analyze</button>
+                            </div>
+                        </td>
+                        <td class="right">${formatPct(row.btc_change_pct)}</td>
+                        <td class="right ${valueClass(row.alt_change_pct)}">${formatPct(row.alt_change_pct)}</td>
+                        <td class="right ${valueClass(row.excess_return_pct)}">${formatPct(row.excess_return_pct)}</td>
+                        <td class="right">${row.outperformance_ratio === null ? "--" : `${formatNumber(row.outperformance_ratio)}x`}</td>
+                        <td class="right">${row.volume_ratio === null ? "--" : `${formatNumber(row.volume_ratio)}x`}</td>
+                        <td class="right">${formatPrice(row.last_price)}</td>
+                        <td class="muted">${quality}</td>
+                    </tr>
+                `;
+            }).join("");
+        }
+
+        async function loadRelativeStrength() {
+            try {
+                const response = await fetch(`/api/relative-strength?${queryString()}`);
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error || "API unavailable");
+                renderSummary(data);
+                renderRows(data.leaders || []);
+                updatePresetState();
+                updateWindowState();
+            } catch (error) {
+                body.innerHTML = `<tr><td colspan="10" class="empty">Relative strength API unavailable: ${error.message}</td></tr>`;
+                document.getElementById("updated-at").textContent = "api error";
+            }
+        }
+
+        function scheduleRefresh() {
+            if (refreshTimer) clearInterval(refreshTimer);
+            refreshTimer = setInterval(loadRelativeStrength, 60_000);
+        }
+
+        Object.values(controls).forEach((control) => {
+            control.addEventListener("change", loadRelativeStrength);
+            control.addEventListener("input", () => {
+                if (control.tagName === "INPUT") loadRelativeStrength();
+            });
+        });
+
+        windowButtons.forEach((button) => {
+            button.addEventListener("click", () => {
+                controls.window.value = button.dataset.window;
+                updateWindowState();
+                loadRelativeStrength();
+            });
+        });
+
+        presets.forEach((preset) => {
+            preset.addEventListener("click", () => {
+                controls.minAltChange.value = preset.dataset.alt;
+                controls.minExcess.value = preset.dataset.excess;
+                updatePresetState();
+                loadRelativeStrength();
+            });
+        });
+
+        body.addEventListener("click", (event) => {
+            const button = event.target.closest("[data-analyze-symbol]");
+            if (!button) return;
+            analyzeInPerplexity(button.dataset.analyzeSymbol);
+        });
+
+        loadRelativeStrength();
+        scheduleRefresh();
+    </script>
+</body>
+</html>

@@ -7,13 +7,13 @@ from event_store import EventStore
 from statistical_events import EventDetector, OutcomeTracker, StatsEngine
 
 
-def make_context(prices, volumes=None, last_price=None, timestamps=None):
+def make_context(prices, volumes=None, last_price=None, timestamps=None, quality=None):
     volumes = volumes or [10.0 for _ in prices]
     now_ms = time.time() * 1000
     timestamps = timestamps or [
         now_ms - (len(prices) - index - 1) * 60 * 1000 for index in range(len(prices))
     ]
-    return {
+    context = {
         "realtime": {
             "last_price": last_price if last_price is not None else prices[-1],
             "last_update": time.time() * 1000,
@@ -26,6 +26,9 @@ def make_context(prices, volumes=None, last_price=None, timestamps=None):
         "open_interests": [0.0 for _ in prices],
         "timestamps": timestamps,
     }
+    if quality is not None:
+        context["quality"] = quality
+    return context
 
 
 class TestStatisticalEvents(unittest.TestCase):
@@ -40,12 +43,28 @@ class TestStatisticalEvents(unittest.TestCase):
         detector = EventDetector(self.store)
         prices = [100.0 for _ in range(70)] + [101, 102, 103, 104, 105, 106.5]
         volumes = [10.0 for _ in range(70)] + [40, 40, 40, 40, 40, 40]
-        event = detector.maybe_create_event("TESTUSDT", make_context(prices, volumes))
+        event = detector.maybe_create_event(
+            "TESTUSDT",
+            make_context(
+                prices,
+                volumes,
+                quality={
+                    "is_usable": True,
+                    "skip_reasons": [],
+                    "history_points": len(prices),
+                    "history_gap_count": 0,
+                    "last_update_age_ms": 100,
+                    "history_latest_age_ms": 100,
+                },
+            ),
+        )
 
         self.assertIsNotNone(event)
         self.assertEqual(event["direction"], "UP_IMPULSE")
         self.assertGreaterEqual(event["price_change_15m"], 6)
         self.assertGreaterEqual(event["volume_ratio_60m"], 1.5)
+        self.assertEqual(event["data_quality_is_usable"], 1)
+        self.assertEqual(event["data_quality_history_points"], len(prices))
 
         duplicate = detector.maybe_create_event(
             "TESTUSDT", make_context(prices, volumes)
@@ -87,7 +106,19 @@ class TestStatisticalEvents(unittest.TestCase):
         ]
 
         completed = OutcomeTracker(self.store).process_event(
-            event, make_context(prices, timestamps=timestamps)
+            event,
+            make_context(
+                prices,
+                timestamps=timestamps,
+                quality={
+                    "is_usable": True,
+                    "skip_reasons": [],
+                    "history_points": len(prices),
+                    "history_gap_count": 0,
+                    "last_update_age_ms": 50,
+                    "history_latest_age_ms": 50,
+                },
+            ),
         )
 
         self.assertTrue(completed)
@@ -102,6 +133,8 @@ class TestStatisticalEvents(unittest.TestCase):
         self.assertEqual(recent["pullback_or_bounce_30m"], 4.0)
         self.assertEqual(recent["max_adverse_60m"], -4.0)
         self.assertEqual(recent["pullback_or_bounce_60m"], 4.0)
+        self.assertEqual(recent["outcome_data_quality_is_usable"], 1)
+        self.assertEqual(recent["outcome_data_quality_history_points"], len(prices))
 
     def test_stats_engine_probability_and_low_sample(self):
         for index in range(10):

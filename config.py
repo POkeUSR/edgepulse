@@ -127,10 +127,10 @@ BYBIT_TESTNET = os.getenv("BYBIT_TESTNET", "False").lower() == "true"
 
 # Scoring Weights
 SCORING_WEIGHTS = {
-    "z_score": 0.25,
-    "relative_strength": 0.25,
-    "absorption": 0.25,
-    "squeeze": 0.25,
+    "z_score": 0.34,
+    "relative_strength": 0.33,
+    "absorption": 0.0,
+    "squeeze": 0.33,
 }
 
 # Beta Coefficient Thresholds for BTC Decoupling Logic
@@ -164,6 +164,16 @@ TELEGRAM_ALERTS_ENABLED = (
 )
 TELEGRAM_SEND_MAX_ATTEMPTS = int(os.getenv("TELEGRAM_SEND_MAX_ATTEMPTS", 3))
 TELEGRAM_SEND_BACKOFF_SECONDS = float(os.getenv("TELEGRAM_SEND_BACKOFF_SECONDS", 2))
+
+# BTC impulse alt-rotation research layer.
+BTC_IMPULSE_ENABLED = os.getenv("BTC_IMPULSE_ENABLED", "true").lower() == "true"
+BTC_IMPULSE_WINDOW = os.getenv("BTC_IMPULSE_WINDOW", "15m")
+BTC_IMPULSE_THRESHOLD_PCT = float(os.getenv("BTC_IMPULSE_THRESHOLD_PCT", 1.0))
+BTC_IMPULSE_COOLDOWN_MINUTES = int(os.getenv("BTC_IMPULSE_COOLDOWN_MINUTES", 15))
+BTC_IMPULSE_MIN_ALT_EXCESS_PCT = float(os.getenv("BTC_IMPULSE_MIN_ALT_EXCESS_PCT", 3.0))
+BTC_IMPULSE_BASKET_SIZE = int(os.getenv("BTC_IMPULSE_BASKET_SIZE", 10))
+BTC_IMPULSE_TAKE_PROFIT_PCT = float(os.getenv("BTC_IMPULSE_TAKE_PROFIT_PCT", 10.0))
+BTC_IMPULSE_STOP_LOSS_PCT = float(os.getenv("BTC_IMPULSE_STOP_LOSS_PCT", -3.0))
 
 # Liquidation pressure alerts
 LIQUIDATION_ALERT_ENABLED = (

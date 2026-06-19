@@ -279,6 +279,10 @@
             animation: stat-event-arrival 1.2s ease-out;
         }
 
+        .liquidation-context-pulse {
+            animation: liquidation-context-pulse 1.35s ease-out 0s 3;
+        }
+
         @keyframes stat-event-arrival {
             0% {
                 transform: translateY(-6px) scale(1.01);
@@ -291,6 +295,20 @@
             100% {
                 transform: none;
                 box-shadow: 0 0 0 1px rgba(0, 243, 255, 0.03), 0 18px 56px rgba(0, 0, 0, 0.28);
+            }
+        }
+
+        @keyframes liquidation-context-pulse {
+            0%, 100% {
+                box-shadow: 0 12px 34px rgba(0, 0, 0, 0.32);
+            }
+            28% {
+                border-color: rgba(255, 62, 62, 0.72);
+                box-shadow: 0 0 0 1px rgba(255, 62, 62, 0.56), 0 0 34px rgba(255, 62, 62, 0.28);
+            }
+            58% {
+                border-color: rgba(234, 179, 8, 0.56);
+                box-shadow: 0 0 0 1px rgba(234, 179, 8, 0.42), 0 0 28px rgba(234, 179, 8, 0.18);
             }
         }
 
@@ -324,6 +342,7 @@
             html { scroll-behavior: auto; }
             body { animation: none; }
             .score-fill { transition: none; }
+            .liquidation-context-pulse { animation: none; }
         }
     </style>
 </head>
@@ -469,6 +488,7 @@
                     <span class="text-[var(--muted)]">Loop: <span id="loop-latency" class="metric-value">0</span>ms</span>
                     <span class="text-[var(--muted)]">Uptime: <span id="uptime" class="metric-value">0</span>s</span>
                     <button id="sound-toggle" class="neo-btn px-3 py-2 text-[10px] font-bold" type="button">sound off</button>
+                    <a class="neo-btn px-3 py-2 text-[10px] font-bold" href="/relative-strength">alt/btc</a>
                     <a class="neo-btn px-3 py-2 text-[10px] font-bold" href="/health-report" target="_blank" rel="noopener">health</a>
                 </div>
             </section>
@@ -542,6 +562,7 @@
         let lastStatusRender = 0;
         let hasInitialData = false;
         let bootProgress = 0;
+        let lastPresentationLiquidationKey = '';
         let sharedAudioContext = null;
         let audioUnlocked = false;
         let soundEnabled = localStorage.getItem('dashboardSoundEnabled') !== 'false';
@@ -1048,7 +1069,17 @@
                 if (presentationPrimary) presentationPrimary.innerHTML = renderPresentationPrimary(state);
                 if (presentationDecision) presentationDecision.innerHTML = renderPresentationDecision(state);
                 if (presentationEdge) presentationEdge.innerHTML = renderPresentationEdge(state);
-                if (presentationLiquidation) presentationLiquidation.innerHTML = renderPresentationLiquidation(state);
+                if (presentationLiquidation) {
+                    presentationLiquidation.innerHTML = renderPresentationLiquidation(state);
+                    const liq = state.liquidation_context || {};
+                    const liqKey = liq.symbol ? `${liq.symbol}:${liq.direction || ''}:${liq.timestamp || liq.price || ''}:${liq.total_liq_usd || liq.total_liq_usd_5m || ''}` : '';
+                    if (liqKey && liqKey !== lastPresentationLiquidationKey) {
+                        lastPresentationLiquidationKey = liqKey;
+                        presentationLiquidation.classList.remove('liquidation-context-pulse');
+                        void presentationLiquidation.offsetWidth;
+                        presentationLiquidation.classList.add('liquidation-context-pulse');
+                    }
+                }
                 if (state.primary_alert) hideLoadingAlert();
             } catch (error) {
                 console.error('Presentation state unavailable:', error);

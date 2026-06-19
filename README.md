@@ -116,6 +116,9 @@ older synchronous paths and do not represent the current alert pipeline.
 - scanner loop, once per minute;
 - super alert detector;
 - statistical event detector and outcome tracker;
+- BTC impulse alt-rotation detector and outcome tracker;
+- liquidation alert detector;
+- liquidation statistical event, decision, outcome, and stats trackers;
 - Telegram queue worker;
 - signal confirmation worker.
 
@@ -132,9 +135,11 @@ liquidation_alerts.py   5m liquidation pressure detector
 liquidation_events.py   liquidation statistical event snapshots/outcomes
 liquidation_decision.py probability-based liquidation signal decision
 market_context.py       CoinMarketCap context cache for liquidation events
+relative_strength.py    Alt Leaders vs BTC ranking
+btc_impulse_strategy.py BTC impulse alt-rotation research
 super_alerts.py         independent large move alert layer
 statistical_events.py   event detector, outcome tracker, stats engine
-event_store.py          SQLite persistence for statistical events
+event_store.py          SQLite persistence for statistical events and research layers
 web_server.py           FastAPI dashboard, API, WebSocket fanout
 templates/index.html    dashboard UI
 config.py               symbols, thresholds, credentials, logging
@@ -171,9 +176,19 @@ main.py liquidation statistical AI
   -> liquidation_events.py full event snapshot
   -> market_context.py CoinMarketCap cached context
   -> event_store.py liquidation_events/liquidation_outcomes/liquidation_stats
-  -> liquidation_decision.py BUY/SELL/WATCH probability decision
+  -> liquidation_decision.py LONG/SHORT/WATCH probability decision
   -> web_server.py /api/liquidation-events/recent
   -> dashboard Liquidation AI section
+
+web dashboard Alt Leaders vs BTC
+  -> relative_strength.py
+  -> /api/relative-strength
+  -> /relative-strength and /alts-vs-btc
+
+main.py BTC impulse alt rotation
+  -> btc_impulse_strategy.py
+  -> event_store.py btc_impulse_events / btc_impulse_alt_outcomes / btc_impulse_baskets
+  -> web_server.py /api/btc-impulse-events/recent
 ```
 
 ## Redis Keys
@@ -270,6 +285,48 @@ data_quality.usable_symbols=100
 data_quality.skip_reasons={}
 ```
 
+The current symbol list includes `TONUSDT`. If Bybit rejects it, the health
+report can temporarily show `99/100` fresh/usable symbols until the symbol list
+is corrected.
+
+## BTC Impulse Alt Rotation
+
+This research layer turns the `/alts-vs-btc` idea into stored historical data.
+It watches for BTC impulse moves, stores the entry state of usable USDT alts,
+then completes future outcomes so the project can later rank which alts
+historically outperform after BTC starts moving.
+
+Default config:
+
+```text
+BTC_IMPULSE_ENABLED=true
+BTC_IMPULSE_WINDOW=15m
+BTC_IMPULSE_THRESHOLD_PCT=1.0
+BTC_IMPULSE_COOLDOWN_MINUTES=15
+BTC_IMPULSE_MIN_ALT_EXCESS_PCT=3.0
+BTC_IMPULSE_BASKET_SIZE=10
+BTC_IMPULSE_TAKE_PROFIT_PCT=10.0
+BTC_IMPULSE_STOP_LOSS_PCT=-3.0
+```
+
+SQLite tables:
+
+```text
+btc_impulse_events
+btc_impulse_alt_outcomes
+btc_impulse_baskets
+```
+
+Stored data:
+
+```text
+BTC event: timestamp, window, BTC change, BTC price, market regime, data quality
+Alt outcome: entry price, entry excess return, volume ratio, 5m/15m/30m/60m returns, MFE/MAE
+Basket: candidates, weights, basket returns, max drawdown, take-profit/stop flags
+```
+
+This layer simulates a spot basket only. It does not place orders.
+
 ## Alert Types
 
 ### Liquidation Alerts
@@ -341,7 +398,7 @@ If the strict sample is small, it falls back to a broader peer group:
 same direction + liquidation bucket + market cap bucket + volume bucket + OI bucket
 ```
 
-The decision engine returns `BUY`, `SELL`, or `WATCH` from continuation and
+The decision engine returns `LONG`, `SHORT`, or `WATCH` from continuation and
 mean-reversion probabilities. Telegram delivery for these decisions is separate
 and disabled by default:
 
@@ -362,9 +419,11 @@ Inputs:
 
 - volume z-score;
 - Bollinger squeeze;
-- absorption;
 - relative strength versus BTC;
 - wash trading filter based on minute volume and orderbook depth.
+
+Absorption is disabled in active scoring until real CVD history exists. The
+normal score currently uses volume z-score, squeeze, and relative strength.
 
 Normal scoring alerts are published to the dashboard and stored in
 `signal_analytics`. They are not sent to Telegram.
@@ -428,6 +487,11 @@ event_outcomes
 event_stats_cache
 ```
 
+`events` and `event_outcomes` also persist data-quality snapshots so historical
+stats can distinguish clean signals from stale or incomplete market data. The
+stored fields include usability, skip reasons, serialized quality JSON, history
+point count, gap count, and freshness ages.
+
 Outcome windows:
 
 ```text
@@ -454,7 +518,7 @@ section.
 
 ## Dashboard
 
-The dashboard keeps three separate sections:
+The dashboard keeps four separate sections:
 
 ```text
 Super Alerts
@@ -499,10 +563,25 @@ Dashboard and health:
 
 ```text
 GET /                     dashboard
+GET /relative-strength    Alt Leaders vs BTC page
+GET /alts-vs-btc          Alt Leaders vs BTC alias
 GET /health               compact health
+GET /health-report        HTML health report
 GET /api/health-report    detailed health report
 GET /api/recent-alerts
 GET /api/recent-telegram-alerts
+```
+
+Relative strength:
+
+```text
+GET /api/relative-strength?window=15m&limit=25
+```
+
+BTC impulse alt rotation:
+
+```text
+GET /api/btc-impulse-events/recent?limit=50
 ```
 
 Statistical events:
@@ -510,6 +589,19 @@ Statistical events:
 ```text
 GET /api/events/recent?limit=100
 GET /api/stats?limit=500
+```
+
+Liquidation analytics:
+
+```text
+GET /api/liquidation-events/recent
+GET /api/liquidation-decisions/recent
+GET /api/liquidation-decision/{decision_id}/outcomes
+GET /api/liquidation-decision-stats
+GET /api/liquidation-bursts/recent
+GET /api/liquidation-burst/{burst_id}
+GET /api/liquidation-burst-stats
+GET /api/liquidation-stats
 ```
 
 Realtime dashboard WebSocket:
@@ -526,9 +618,9 @@ Install dependencies:
 python -m pip install -r requirements.txt
 ```
 
-Create `.env` from `.env.example` and configure at least Redis. Bybit public
-spot WebSocket and public OHLCV can work without private API credentials, but
-keep the env structure intact.
+Create `.env` if you need non-default Redis, Telegram, CoinMarketCap, or port
+settings. Bybit public spot WebSocket and public OHLCV can work without private
+API credentials.
 
 Start Redis before running the app.
 
@@ -541,15 +633,17 @@ python -u main.py
 Open:
 
 ```text
-http://localhost:8000
+http://localhost:8020
 ```
+
+Set `WEB_PORT` to use another port.
 
 ## Verification
 
 Run tests:
 
 ```powershell
-python -m unittest test_storage.py test_history_loader.py test_super_alerts.py test_statistical_events.py
+python -m unittest test_storage.py test_history_loader.py test_super_alerts.py test_statistical_events.py test_btc_impulse_strategy.py
 python -m unittest test_data_quality.py
 python -m unittest test_liquidation_alerts.py test_stream.py
 ```
@@ -557,7 +651,7 @@ python -m unittest test_liquidation_alerts.py test_stream.py
 Compile key runtime files:
 
 ```powershell
-python -m py_compile data_quality.py liquidation_alerts.py config.py storage.py history_loader.py data_stream.py super_alerts.py statistical_events.py main.py web_server.py
+python -m py_compile data_quality.py liquidation_alerts.py btc_impulse_strategy.py config.py storage.py history_loader.py data_stream.py super_alerts.py statistical_events.py main.py web_server.py
 ```
 
 Check running app process:
@@ -571,7 +665,8 @@ Get-CimInstance Win32_Process -Filter "name = 'python.exe'" |
 Check port:
 
 ```powershell
-Get-NetTCPConnection -LocalPort 8000 -ErrorAction SilentlyContinue
+$port = if ($env:WEB_PORT) { $env:WEB_PORT } else { 8020 }
+Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue
 ```
 
 Check Redis history:
@@ -593,8 +688,16 @@ redis-cli KEYS "super_alert:last:*"
 Check statistical event APIs:
 
 ```powershell
-Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/events/recent?limit=10"
-Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/stats?limit=20"
+$port = if ($env:WEB_PORT) { $env:WEB_PORT } else { 8020 }
+Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/events/recent?limit=10"
+Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/stats?limit=20"
+```
+
+Check BTC impulse research API:
+
+```powershell
+$port = if ($env:WEB_PORT) { $env:WEB_PORT } else { 8020 }
+Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/btc-impulse-events/recent?limit=10"
 ```
 
 ## Development Rules
@@ -602,7 +705,8 @@ Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/stats?limit=20"
 - Treat `main.py` as the real orchestrator.
 - Keep Redis history lists aligned by symbol.
 - Always keep `hist:timestamp:{SYMBOL}` in sync with price/volume history.
-- Do not run multiple app instances on port `8000`.
+- Keep BTC impulse tables simulation-only until order execution is explicitly designed.
+- Do not run multiple app instances on the same `WEB_PORT` value.
 - After stream/storage changes, restart the app and wait at least one scan cycle.
 - Check `last_update` and `hist:timestamp` values; they must be Unix epoch milliseconds.
 - Do not use `Squeeze` alone as a buy/sell signal. It is a setup signal.

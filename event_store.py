@@ -31,6 +31,13 @@ EVENT_FIELDS = (
     "vwap_bucket",
     "oi_bucket",
     "oi_price_regime",
+    "data_quality_is_usable",
+    "data_quality_skip_reasons",
+    "data_quality_snapshot",
+    "data_quality_history_points",
+    "data_quality_history_gap_count",
+    "data_quality_last_update_age_ms",
+    "data_quality_history_latest_age_ms",
     "status",
     "created_at_ms",
     "updated_at_ms",
@@ -60,6 +67,13 @@ OUTCOME_FIELDS = (
     "pullback_or_bounce_30m",
     "pullback_or_bounce_60m",
     "pullback_or_bounce_120m",
+    "outcome_data_quality_is_usable",
+    "outcome_data_quality_skip_reasons",
+    "outcome_data_quality_snapshot",
+    "outcome_data_quality_history_points",
+    "outcome_data_quality_history_gap_count",
+    "outcome_data_quality_last_update_age_ms",
+    "outcome_data_quality_history_latest_age_ms",
     "completed_at_ms",
 )
 
@@ -336,6 +350,64 @@ LIQUIDATION_BURST_STATS_FIELDS = (
     "created_at_ms",
 )
 
+BTC_IMPULSE_EVENT_FIELDS = (
+    "timestamp_ms",
+    "btc_window",
+    "window_minutes",
+    "btc_change_pct",
+    "btc_price",
+    "market_regime",
+    "data_quality_is_usable",
+    "data_quality_skip_reasons",
+    "data_quality_snapshot",
+    "data_quality_history_points",
+    "data_quality_history_gap_count",
+    "data_quality_last_update_age_ms",
+    "data_quality_history_latest_age_ms",
+    "status",
+    "created_at_ms",
+    "updated_at_ms",
+)
+
+BTC_IMPULSE_ALT_OUTCOME_FIELDS = (
+    "impulse_event_id",
+    "symbol",
+    "event_timestamp_ms",
+    "entry_price",
+    "entry_alt_change_pct",
+    "entry_excess_return_pct",
+    "volume_ratio",
+    "return_5m",
+    "return_15m",
+    "return_30m",
+    "return_60m",
+    "max_favorable_move",
+    "max_adverse_move",
+    "data_quality_is_usable",
+    "data_quality_skip_reasons",
+    "data_quality_snapshot",
+    "status",
+    "created_at_ms",
+    "updated_at_ms",
+)
+
+BTC_IMPULSE_BASKET_FIELDS = (
+    "impulse_event_id",
+    "strategy_name",
+    "basket_candidates",
+    "basket_weights",
+    "basket_return_5m",
+    "basket_return_15m",
+    "basket_return_30m",
+    "basket_return_60m",
+    "basket_max_drawdown",
+    "basket_take_profit_hit",
+    "basket_stop_hit",
+    "status",
+    "created_at_ms",
+    "updated_at_ms",
+)
+
 
 class EventStore:
     def __init__(self, db_path: str = EVENT_DB_PATH):
@@ -380,6 +452,13 @@ class EventStore:
                     vwap_bucket TEXT,
                     oi_bucket TEXT,
                     oi_price_regime TEXT,
+                    data_quality_is_usable INTEGER,
+                    data_quality_skip_reasons TEXT,
+                    data_quality_snapshot TEXT,
+                    data_quality_history_points INTEGER,
+                    data_quality_history_gap_count INTEGER,
+                    data_quality_last_update_age_ms REAL,
+                    data_quality_history_latest_age_ms REAL,
                     status TEXT NOT NULL DEFAULT 'PENDING',
                     created_at_ms REAL NOT NULL,
                     updated_at_ms REAL NOT NULL
@@ -416,6 +495,13 @@ class EventStore:
                     pullback_or_bounce_30m REAL,
                     pullback_or_bounce_60m REAL,
                     pullback_or_bounce_120m REAL,
+                    outcome_data_quality_is_usable INTEGER,
+                    outcome_data_quality_skip_reasons TEXT,
+                    outcome_data_quality_snapshot TEXT,
+                    outcome_data_quality_history_points INTEGER,
+                    outcome_data_quality_history_gap_count INTEGER,
+                    outcome_data_quality_last_update_age_ms REAL,
+                    outcome_data_quality_history_latest_age_ms REAL,
                     completed_at_ms REAL,
                     FOREIGN KEY(event_id) REFERENCES events(id)
                 );
@@ -738,7 +824,108 @@ class EventStore:
                     updated_at_ms REAL NOT NULL,
                     UNIQUE(group_by, group_value, window_minutes)
                 );
+
+                CREATE TABLE IF NOT EXISTS btc_impulse_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp_ms REAL NOT NULL,
+                    btc_window TEXT NOT NULL,
+                    window_minutes INTEGER NOT NULL,
+                    btc_change_pct REAL NOT NULL,
+                    btc_price REAL NOT NULL,
+                    market_regime TEXT NOT NULL,
+                    data_quality_is_usable INTEGER,
+                    data_quality_skip_reasons TEXT,
+                    data_quality_snapshot TEXT,
+                    data_quality_history_points INTEGER,
+                    data_quality_history_gap_count INTEGER,
+                    data_quality_last_update_age_ms REAL,
+                    data_quality_history_latest_age_ms REAL,
+                    status TEXT NOT NULL DEFAULT 'PENDING',
+                    created_at_ms REAL NOT NULL,
+                    updated_at_ms REAL NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_btc_impulse_events_window_time
+                    ON btc_impulse_events(btc_window, timestamp_ms);
+                CREATE INDEX IF NOT EXISTS idx_btc_impulse_events_status_time
+                    ON btc_impulse_events(status, timestamp_ms);
+
+                CREATE TABLE IF NOT EXISTS btc_impulse_alt_outcomes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    impulse_event_id INTEGER NOT NULL,
+                    symbol TEXT NOT NULL,
+                    event_timestamp_ms REAL NOT NULL,
+                    entry_price REAL NOT NULL,
+                    entry_alt_change_pct REAL,
+                    entry_excess_return_pct REAL,
+                    volume_ratio REAL,
+                    return_5m REAL,
+                    return_15m REAL,
+                    return_30m REAL,
+                    return_60m REAL,
+                    max_favorable_move REAL,
+                    max_adverse_move REAL,
+                    data_quality_is_usable INTEGER,
+                    data_quality_skip_reasons TEXT,
+                    data_quality_snapshot TEXT,
+                    status TEXT NOT NULL DEFAULT 'PENDING',
+                    created_at_ms REAL NOT NULL,
+                    updated_at_ms REAL NOT NULL,
+                    UNIQUE(impulse_event_id, symbol),
+                    FOREIGN KEY(impulse_event_id) REFERENCES btc_impulse_events(id)
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_btc_impulse_alt_symbol
+                    ON btc_impulse_alt_outcomes(symbol, event_timestamp_ms);
+                CREATE INDEX IF NOT EXISTS idx_btc_impulse_alt_event
+                    ON btc_impulse_alt_outcomes(impulse_event_id, status);
+
+                CREATE TABLE IF NOT EXISTS btc_impulse_baskets (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    impulse_event_id INTEGER NOT NULL,
+                    strategy_name TEXT NOT NULL,
+                    basket_candidates TEXT NOT NULL,
+                    basket_weights TEXT NOT NULL,
+                    basket_return_5m REAL,
+                    basket_return_15m REAL,
+                    basket_return_30m REAL,
+                    basket_return_60m REAL,
+                    basket_max_drawdown REAL,
+                    basket_take_profit_hit INTEGER,
+                    basket_stop_hit INTEGER,
+                    status TEXT NOT NULL DEFAULT 'PENDING',
+                    created_at_ms REAL NOT NULL,
+                    updated_at_ms REAL NOT NULL,
+                    UNIQUE(impulse_event_id, strategy_name),
+                    FOREIGN KEY(impulse_event_id) REFERENCES btc_impulse_events(id)
+                );
                 """)
+            self.ensure_columns(
+                conn,
+                "events",
+                {
+                    "data_quality_is_usable": "INTEGER",
+                    "data_quality_skip_reasons": "TEXT",
+                    "data_quality_snapshot": "TEXT",
+                    "data_quality_history_points": "INTEGER",
+                    "data_quality_history_gap_count": "INTEGER",
+                    "data_quality_last_update_age_ms": "REAL",
+                    "data_quality_history_latest_age_ms": "REAL",
+                },
+            )
+            self.ensure_columns(
+                conn,
+                "event_outcomes",
+                {
+                    "outcome_data_quality_is_usable": "INTEGER",
+                    "outcome_data_quality_skip_reasons": "TEXT",
+                    "outcome_data_quality_snapshot": "TEXT",
+                    "outcome_data_quality_history_points": "INTEGER",
+                    "outcome_data_quality_history_gap_count": "INTEGER",
+                    "outcome_data_quality_last_update_age_ms": "REAL",
+                    "outcome_data_quality_history_latest_age_ms": "REAL",
+                },
+            )
             self.ensure_columns(
                 conn,
                 "liquidation_events",
@@ -789,6 +976,19 @@ class EventStore:
                     "updated_at_ms": "REAL NOT NULL DEFAULT 0",
                 },
             )
+            self.ensure_columns(
+                conn,
+                "btc_impulse_events",
+                {
+                    "data_quality_is_usable": "INTEGER",
+                    "data_quality_skip_reasons": "TEXT",
+                    "data_quality_snapshot": "TEXT",
+                    "data_quality_history_points": "INTEGER",
+                    "data_quality_history_gap_count": "INTEGER",
+                    "data_quality_last_update_age_ms": "REAL",
+                    "data_quality_history_latest_age_ms": "REAL",
+                },
+            )
         logger.info(f"Event store initialized at {self.db_path}")
 
     @staticmethod
@@ -819,6 +1019,146 @@ class EventStore:
         with self.connect() as conn:
             cur = conn.execute(sql, [payload[field] for field in fields])
             return int(cur.lastrowid)
+
+    def insert_btc_impulse_event(self, event: Dict[str, Any]) -> int:
+        now_ms = time.time() * 1000
+        payload = dict(event)
+        payload.setdefault("status", "PENDING")
+        payload.setdefault("created_at_ms", now_ms)
+        payload.setdefault("updated_at_ms", now_ms)
+        fields = [field for field in BTC_IMPULSE_EVENT_FIELDS if field in payload]
+        placeholders = ", ".join("?" for _ in fields)
+        sql = (
+            f"INSERT INTO btc_impulse_events ({', '.join(fields)}) "
+            f"VALUES ({placeholders})"
+        )
+        with self.connect() as conn:
+            cur = conn.execute(sql, [payload[field] for field in fields])
+            return int(cur.lastrowid)
+
+    def has_recent_btc_impulse_event(
+        self, btc_window: str, since_ms: float, statuses: Iterable[str]
+    ) -> bool:
+        placeholders = ", ".join("?" for _ in statuses)
+        sql = f"""
+            SELECT 1 FROM btc_impulse_events
+            WHERE btc_window = ? AND timestamp_ms >= ?
+              AND status IN ({placeholders})
+            LIMIT 1
+        """
+        with self.connect() as conn:
+            row = conn.execute(sql, [btc_window, since_ms, *statuses]).fetchone()
+            return row is not None
+
+    def upsert_btc_impulse_alt_outcome(self, outcome: Dict[str, Any]) -> None:
+        now_ms = time.time() * 1000
+        payload = dict(outcome)
+        payload.setdefault("status", "PENDING")
+        payload.setdefault("created_at_ms", now_ms)
+        payload.setdefault("updated_at_ms", now_ms)
+        fields = [field for field in BTC_IMPULSE_ALT_OUTCOME_FIELDS if field in payload]
+        update_fields = [
+            field
+            for field in fields
+            if field not in {"impulse_event_id", "symbol", "created_at_ms"}
+        ]
+        sql = f"""
+            INSERT INTO btc_impulse_alt_outcomes ({', '.join(fields)})
+            VALUES ({', '.join('?' for _ in fields)})
+            ON CONFLICT(impulse_event_id, symbol) DO UPDATE SET
+            {', '.join(f'{field}=excluded.{field}' for field in update_fields)}
+        """
+        with self.connect() as conn:
+            conn.execute(sql, [payload[field] for field in fields])
+
+    def upsert_btc_impulse_basket(self, basket: Dict[str, Any]) -> None:
+        now_ms = time.time() * 1000
+        payload = dict(basket)
+        payload.setdefault("strategy_name", "equal_weight_excess")
+        payload.setdefault("status", "PENDING")
+        payload.setdefault("created_at_ms", now_ms)
+        payload.setdefault("updated_at_ms", now_ms)
+        fields = [field for field in BTC_IMPULSE_BASKET_FIELDS if field in payload]
+        update_fields = [
+            field
+            for field in fields
+            if field not in {"impulse_event_id", "strategy_name", "created_at_ms"}
+        ]
+        sql = f"""
+            INSERT INTO btc_impulse_baskets ({', '.join(fields)})
+            VALUES ({', '.join('?' for _ in fields)})
+            ON CONFLICT(impulse_event_id, strategy_name) DO UPDATE SET
+            {', '.join(f'{field}=excluded.{field}' for field in update_fields)}
+        """
+        with self.connect() as conn:
+            conn.execute(sql, [payload[field] for field in fields])
+
+    def get_pending_btc_impulse_events(self, limit: int = 100) -> List[Dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM btc_impulse_events
+                WHERE status = 'PENDING'
+                ORDER BY timestamp_ms ASC
+                LIMIT ?
+                """,
+                [limit],
+            ).fetchall()
+            return [self.row_to_dict(row) for row in rows]
+
+    def get_btc_impulse_alt_outcomes(
+        self, impulse_event_id: int
+    ) -> List[Dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM btc_impulse_alt_outcomes
+                WHERE impulse_event_id = ?
+                ORDER BY entry_excess_return_pct DESC
+                """,
+                [impulse_event_id],
+            ).fetchall()
+            return [self.row_to_dict(row) for row in rows]
+
+    def get_btc_impulse_baskets(self, impulse_event_id: int) -> List[Dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM btc_impulse_baskets
+                WHERE impulse_event_id = ?
+                ORDER BY strategy_name
+                """,
+                [impulse_event_id],
+            ).fetchall()
+            return [self.row_to_dict(row) for row in rows]
+
+    def update_btc_impulse_event_status(self, event_id: int, status: str) -> None:
+        with self.connect() as conn:
+            conn.execute(
+                """
+                UPDATE btc_impulse_events
+                SET status = ?, updated_at_ms = ?
+                WHERE id = ?
+                """,
+                [status, time.time() * 1000, event_id],
+            )
+
+    def get_recent_btc_impulse_events(self, limit: int = 100) -> List[Dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM btc_impulse_events
+                ORDER BY timestamp_ms DESC
+                LIMIT ?
+                """,
+                [limit],
+            ).fetchall()
+            events = [self.row_to_dict(row) for row in rows]
+
+        for event in events:
+            event["alt_outcomes"] = self.get_btc_impulse_alt_outcomes(event["id"])
+            event["baskets"] = self.get_btc_impulse_baskets(event["id"])
+        return events
 
     def has_recent_event(
         self, symbol: str, direction: str, since_ms: float, statuses: Iterable[str]
@@ -880,7 +1220,14 @@ class EventStore:
                        o.max_adverse_5m, o.max_adverse_15m,
                        o.max_adverse_30m, o.max_adverse_60m,
                        o.pullback_or_bounce_5m, o.pullback_or_bounce_15m,
-                       o.pullback_or_bounce_30m, o.pullback_or_bounce_60m
+                       o.pullback_or_bounce_30m, o.pullback_or_bounce_60m,
+                       o.outcome_data_quality_is_usable,
+                       o.outcome_data_quality_skip_reasons,
+                       o.outcome_data_quality_snapshot,
+                       o.outcome_data_quality_history_points,
+                       o.outcome_data_quality_history_gap_count,
+                       o.outcome_data_quality_last_update_age_ms,
+                       o.outcome_data_quality_history_latest_age_ms
                 FROM events e
                 LEFT JOIN event_outcomes o ON o.event_id = e.id
                 ORDER BY e.timestamp_ms DESC

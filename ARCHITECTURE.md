@@ -12,6 +12,8 @@ The current production runner is:
 python -u main.py
 ```
 
+FastAPI listens on `WEB_PORT`; the default from `config.py` is `8020`.
+
 ## Component Map
 
 ```text
@@ -44,6 +46,8 @@ liquidation_alerts.py liquidation pressure
 liquidation_events.py liquidation statistical snapshots
 liquidation_decision.py probability decision
 market_context.py     CoinMarketCap context cache
+relative_strength.py  Alt Leaders vs BTC rankings
+btc_impulse_strategy.py BTC impulse alt-rotation research
   |                        |                |
   +-----------+------------+                |
               |                             |
@@ -75,9 +79,10 @@ market_context.py     CoinMarketCap context cache
 5. Queue Telegram only for super alerts.
 6. Rollover current minute into Redis history.
 7. Process statistical event detection and outcomes.
-8. Process liquidation statistical events, event outcomes, AI decisions,
+8. Process BTC impulse alt-rotation detection and basket/outcome tracking.
+9. Process liquidation statistical events, event outcomes, AI decisions,
    decision outcomes, and decision performance stats.
-9. Update health metrics.
+10. Update health metrics.
 
 ## Redis Storage Contract
 
@@ -147,6 +152,8 @@ Consumers use this report before calculating signals:
 - normal scoring skips unusable data and requires depth;
 - super alerts skip unusable data before checking the price-move window;
 - statistical event detection skips unusable data before creating events;
+- statistical event SQLite rows store data-quality snapshots for event and
+  outcome rows;
 - `/api/health-report` summarizes usable symbols and skip reasons.
 
 ## Alert Architecture
@@ -311,10 +318,12 @@ Calculations:
 ```text
 volume z-score
 Bollinger squeeze
-absorption
 relative strength versus BTC
 weighted total score
 ```
+
+Absorption is not part of active normal scoring right now. It should only be
+restored after real CVD history is stored and validated.
 
 Destination:
 
@@ -442,29 +451,47 @@ Tables:
 events
 event_outcomes
 event_stats_cache
+btc_impulse_events
+btc_impulse_alt_outcomes
+btc_impulse_baskets
 ```
+
+`events` stores the event-time data-quality snapshot and `event_outcomes` stores
+the outcome-time data-quality snapshot. The fields include usability, skip
+reasons, serialized quality JSON, history point count, gap count, and freshness
+ages.
+
+The `btc_impulse_*` tables store the Alt Leaders vs BTC strategy research layer:
+one BTC impulse row, per-alt entry/outcome rows, and an equal-weight basket
+simulation. This is analysis state only; no orders are executed.
 
 This database is runtime state. Do not delete or reset it unless the task
 explicitly asks for a reset or migration.
 
 ## Web Server Architecture
 
-`web_server.py` serves:
+`web_server.py` main routes:
 
 ```text
 GET /                     dashboard
+GET /relative-strength    Alt Leaders vs BTC page
+GET /alts-vs-btc          Alt Leaders vs BTC alias
 WS  /ws                   realtime dashboard updates
 GET /health               compact health
+GET /health-report        HTML health report
 GET /api/health-report    detailed health report
+GET /api/relative-strength
 GET /api/recent-alerts
 GET /api/recent-telegram-alerts
 GET /api/events/recent
 GET /api/stats
+GET /api/btc-impulse-events/recent
 GET /api/liquidation-events/recent
 GET /api/liquidation-decisions/recent
 GET /api/liquidation-decision/{decision_id}/outcomes
 GET /api/liquidation-decision-stats
 GET /api/liquidation-bursts/recent
+GET /api/liquidation-burst/{burst_id}
 GET /api/liquidation-burst-stats
 GET /api/liquidation-stats
 ```
@@ -521,6 +548,7 @@ SCORING_WEIGHTS
 HISTORY_LIMIT_MINUTES
 SUPER_ALERT_*
 STAT_EVENT_*
+BTC_IMPULSE_*
 TELEGRAM_SEND_*
 EVENT_DB_PATH
 LIQUIDATION_*
@@ -543,6 +571,7 @@ These rules must hold after changes:
   `TELEGRAM_ALERTS_ENABLED=true`.
 - Liquidation alerts remain dashboard-only.
 - Statistical events persist to SQLite.
+- BTC impulse alt-rotation events persist to SQLite and remain simulation-only.
 - Outcome tracking uses timestamp-aligned post-event data.
 - Dashboard sections stay separated by alert type.
 
@@ -589,7 +618,8 @@ redis-cli HGETALL realtime:XRPUSDT
 redis-cli LLEN hist:price:XRPUSDT
 redis-cli LLEN hist:timestamp:XRPUSDT
 redis-cli LRANGE hist:timestamp:XRPUSDT -5 -1
-Invoke-RestMethod -Uri http://127.0.0.1:8000/health -TimeoutSec 5
-Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/events/recent?limit=10"
-Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/stats?limit=20"
+$port = if ($env:WEB_PORT) { $env:WEB_PORT } else { 8020 }
+Invoke-RestMethod -Uri "http://127.0.0.1:$port/health" -TimeoutSec 5
+Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/events/recent?limit=10"
+Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/stats?limit=20"
 ```

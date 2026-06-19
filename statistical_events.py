@@ -1,3 +1,4 @@
+import json
 import statistics
 import time
 from typing import Any, Dict, List, Optional
@@ -20,13 +21,57 @@ def pct_change(start: float, end: float) -> float:
     return ((end - start) / start) * 100
 
 
-def safe_float(value: Any, default: float = 0.0) -> float:
+def safe_float(value: Any, default: Any = 0.0) -> Any:
     try:
         if value is None:
             return default
         return float(value)
     except (TypeError, ValueError):
         return default
+
+
+def safe_int(value: Any, default: int | None = 0) -> int | None:
+    try:
+        if value is None:
+            return default
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def serialize_quality(quality: Dict[str, Any]) -> str:
+    return json.dumps(quality or {}, ensure_ascii=True, sort_keys=True)
+
+
+def event_quality_fields(quality: Dict[str, Any]) -> Dict[str, Any]:
+    is_usable = quality.get("is_usable")
+    return {
+        "data_quality_is_usable": (
+            int(bool(is_usable)) if is_usable is not None else None
+        ),
+        "data_quality_skip_reasons": ",".join(quality.get("skip_reasons") or []),
+        "data_quality_snapshot": serialize_quality(quality),
+        "data_quality_history_points": safe_int(
+            quality.get("history_points"), None
+        ),
+        "data_quality_history_gap_count": safe_int(
+            quality.get("history_gap_count"), None
+        ),
+        "data_quality_last_update_age_ms": safe_float(
+            quality.get("last_update_age_ms"), None
+        ),
+        "data_quality_history_latest_age_ms": safe_float(
+            quality.get("history_latest_age_ms"), None
+        ),
+    }
+
+
+def outcome_quality_fields(quality: Dict[str, Any]) -> Dict[str, Any]:
+    fields = event_quality_fields(quality)
+    return {
+        f"outcome_{key}": value
+        for key, value in fields.items()
+    }
 
 
 def last_n(values: List[float], n: int) -> List[float]:
@@ -246,6 +291,7 @@ class EventDetector:
             "vwap_bucket": vwap_bucket(vwap_distance_60m_pct),
             "oi_bucket": oi_bucket(oi_change_15m),
             "oi_price_regime": oi_price_regime(direction, oi_change_15m),
+            **event_quality_fields(quality),
         }
 
     def maybe_create_event(
@@ -316,6 +362,7 @@ class OutcomeTracker:
             "event_id": event["id"],
             "symbol": event["symbol"],
             "event_timestamp_ms": event["timestamp_ms"],
+            **outcome_quality_fields(context.get("quality") or {}),
         }
         completed_windows = 0
         direction = event["direction"]

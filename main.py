@@ -29,6 +29,7 @@ from config import (
     TELEGRAM_SEND_MAX_ATTEMPTS,
     TELEGRAM_SEND_BACKOFF_SECONDS,
     TELEGRAM_ALERTS_ENABLED,
+    BTC_IMPULSE_ENABLED,
     LIQUIDATION_ALERT_ENABLED,
     LIQUIDATION_WINDOW_MINUTES,
     LIQUIDATION_IMBALANCE_RATIO,
@@ -43,6 +44,7 @@ from config import (
     WEB_PORT,
     main_logger,
 )
+from btc_impulse_strategy import BtcImpulseDetector, BtcImpulseOutcomeTracker
 from data_stream import BybitDataStream
 from event_store import EventStore
 from history_loader import HistoryLoader
@@ -85,6 +87,8 @@ class CryptoScanner:
         self.event_detector = EventDetector(self.event_store)
         self.outcome_tracker = OutcomeTracker(self.event_store)
         self.stats_engine = StatsEngine(self.event_store)
+        self.btc_impulse_detector = BtcImpulseDetector(self.event_store)
+        self.btc_impulse_outcome_tracker = BtcImpulseOutcomeTracker(self.event_store)
         self.liquidation_event_detector = LiquidationEventDetector(self.event_store)
         self.liquidation_outcome_tracker = LiquidationOutcomeTracker(self.event_store)
         self.liquidation_stats_engine = LiquidationStatsEngine(self.event_store)
@@ -404,7 +408,6 @@ class CryptoScanner:
         realtime = context["realtime"]
         prices = context["prices"]
         volumes = context["volumes"]
-        cvds = [realtime.get("total_cvd", 0)]  # Simplified, ideally track CVD history
 
         # Apply Wash Trading Filter
         volume = realtime.get("minute_vol", 0)
@@ -425,7 +428,7 @@ class CryptoScanner:
         # Calculate Metrics
         z_score = self.analytics.calculate_z_score(volumes)
         squeeze = self.analytics.detect_squeeze(prices)
-        absorption = self.analytics.check_absorption(prices, cvds)
+        absorption = "Unavailable"
 
         # For relative strength, need BTC data
         btc_context = await self.storage.get_context("BTCUSDT")
@@ -577,6 +580,8 @@ class CryptoScanner:
 
             if STAT_EVENT_ENABLED:
                 await self.process_statistical_events()
+            if BTC_IMPULSE_ENABLED:
+                await self.process_btc_impulse_events(contexts)
             if LIQUIDATION_EVENT_ENABLED:
                 await self.process_liquidation_events()
 
@@ -628,6 +633,31 @@ class CryptoScanner:
             await self.monitor.set_metric("stat_groups", rebuilt)
         logger.info(
             f"Statistical event cycle complete, created={created}, completed={completed}, stat_groups={rebuilt}"
+        )
+
+    async def process_btc_impulse_events(self, contexts: dict):
+        created = 0
+        completed = 0
+        try:
+            event = self.btc_impulse_detector.maybe_create_event(contexts, SYMBOLS)
+            if event:
+                created = 1
+        except Exception:
+            logger.exception("BTC impulse event detection failed")
+
+        for event in self.event_store.get_pending_btc_impulse_events():
+            try:
+                if self.btc_impulse_outcome_tracker.process_event(event, contexts):
+                    completed += 1
+            except Exception:
+                logger.exception(
+                    f"BTC impulse outcome tracking failed for event {event.get('id')}"
+                )
+
+        await self.monitor.set_metric("btc_impulse_events_created", created)
+        await self.monitor.set_metric("btc_impulse_events_completed", completed)
+        logger.info(
+            f"BTC impulse cycle complete, created={created}, completed={completed}"
         )
 
     async def process_liquidation_events(self):

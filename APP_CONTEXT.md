@@ -6,7 +6,8 @@ This app is a real-time Bybit spot market scanner. It streams ticker, trade, and
 orderbook data, stores live state and rolling market history in Redis, computes
 minute-based alerts, detects independent super alerts, persists statistical
 events to SQLite, evaluates liquidation decisions, tracks decision outcomes,
-aggregates decision performance stats, and serves a live FastAPI dashboard.
+aggregates decision performance stats, records BTC impulse alt-rotation
+research data, and serves a live FastAPI dashboard.
 
 ## Runtime Entry Point
 
@@ -19,8 +20,11 @@ python -u main.py
 Dashboard:
 
 ```text
-http://localhost:8000
+http://localhost:8020
 ```
+
+The FastAPI port is controlled by `WEB_PORT`; the default in `config.py` is
+`8020`.
 
 Do not use `app.py` or `scanner.py` as production runners. They are older paths.
 
@@ -32,6 +36,7 @@ Do not use `app.py` or `scanner.py` as production runners. They are older paths.
 - scanner loop;
 - super alert detector;
 - statistical event detector/outcome tracker;
+- BTC impulse alt-rotation detector/outcome tracker;
 - liquidation decision detector/outcome tracker/performance stats;
 - Telegram worker;
 - signal confirmation worker.
@@ -43,12 +48,14 @@ main.py                 orchestrator, scan loop, alert publishing, Telegram queu
 data_stream.py          Bybit spot WebSocket ingestion
 storage.py              Redis realtime/history writes and context reads
 history_loader.py       startup OHLCV loader
-analytics.py            z-score, squeeze, absorption, relative strength
+analytics.py            z-score, squeeze, relative strength
 data_quality.py         shared realtime/history quality checks
 liquidation_alerts.py   5m liquidation pressure detector
 liquidation_events.py   liquidation statistical event snapshots/outcomes/decision outcomes
 liquidation_decision.py liquidation LONG/SHORT/WATCH probability logic
 market_context.py       CoinMarketCap context fetch/cache
+relative_strength.py    Alt Leaders vs BTC ranking
+btc_impulse_strategy.py BTC impulse alt-rotation event/outcome tracker
 super_alerts.py         independent price-move super alert layer
 statistical_events.py   impulse event detector, outcome tracker, stats engine
 event_store.py          SQLite event/outcome/stats persistence
@@ -99,11 +106,26 @@ liquidation statistical AI
   -> event_store.py liquidation_decision_outcomes / liquidation_decision_stats
   -> /api/liquidation-events/recent
   -> /api/liquidation-decisions/recent
+  -> /api/liquidation-decision/{decision_id}/outcomes
   -> /api/liquidation-decision-stats
+  -> /api/liquidation-bursts/recent
+  -> /api/liquidation-burst/{burst_id}
+  -> /api/liquidation-burst-stats
+  -> /api/liquidation-stats
 
 health
   -> /health and /api/health-report
   -> dashboard health report
+
+Alt Leaders vs BTC
+  -> relative_strength.py
+  -> /api/relative-strength
+  -> /relative-strength and /alts-vs-btc
+
+BTC impulse alt rotation
+  -> btc_impulse_strategy.py
+  -> event_store.py SQLite btc_impulse_* tables
+  -> /api/btc-impulse-events/recent
 ```
 
 ## Redis Schema
@@ -293,6 +315,8 @@ Current behavior:
   `data_quality.usable_ratio`, and aggregated `data_quality.skip_reasons`.
 - A healthy 100-symbol runtime should normally show `fresh_symbols=100` and
   `data_quality.usable_symbols=100`.
+- The current symbol list contains `TONUSDT`; if Bybit rejects that symbol, the
+  health report can show `99/100` until the symbol is removed or replaced.
 
 ## Normal Scoring Alerts
 
@@ -308,10 +332,13 @@ volume / (bid_depth + ask_depth) <= WASH_TRADING_RATIO
 3. Calculates:
    - volume z-score;
    - Bollinger squeeze;
-   - absorption;
    - relative strength versus BTC.
 4. Builds score from `SCORING_WEIGHTS`.
 5. Publishes alert if `score > 0`.
+
+Absorption is currently disabled in normal scoring because the previous
+implementation did not have a real CVD history window. It should stay out of
+active scoring until CVD history is available and validated.
 
 Normal scoring alerts go to:
 
@@ -490,6 +517,20 @@ event_outcomes
 event_stats_cache
 ```
 
+`events` and `event_outcomes` include data-quality fields captured at event
+creation and outcome calculation time:
+
+```text
+data_quality_is_usable
+data_quality_skip_reasons
+data_quality_snapshot
+data_quality_history_points
+data_quality_history_gap_count
+data_quality_last_update_age_ms
+data_quality_history_latest_age_ms
+outcome_data_quality_*
+```
+
 Event creation rule:
 
 ```text
@@ -554,6 +595,85 @@ APIs:
 ```text
 GET /api/events/recent?limit=100
 GET /api/stats?limit=500
+```
+
+## Alt Leaders vs BTC
+
+The Alt Leaders vs BTC page ranks USDT symbols by excess return versus BTC over
+the selected window:
+
+```text
+GET /alts-vs-btc
+GET /relative-strength
+GET /api/relative-strength?window=15m&limit=25
+```
+
+Supported windows are:
+
+```text
+5m, 15m, 1h, 4h, 24h
+```
+
+The UI uses timeframe buttons and keeps the rest of the page behavior unchanged.
+
+## BTC Impulse Alt Rotation
+
+This research layer records the strategy idea behind Alt Leaders vs BTC:
+
+```text
+BTC rises by BTC_IMPULSE_THRESHOLD_PCT over BTC_IMPULSE_WINDOW
+-> store one btc_impulse_events row
+-> store btc_impulse_alt_outcomes rows for usable USDT alts
+-> store an equal-weight btc_impulse_baskets simulation from excess-return leaders
+-> complete 5m / 15m / 30m / 60m outcomes later
+```
+
+Default config:
+
+```text
+BTC_IMPULSE_ENABLED=true
+BTC_IMPULSE_WINDOW=15m
+BTC_IMPULSE_THRESHOLD_PCT=1.0
+BTC_IMPULSE_COOLDOWN_MINUTES=15
+BTC_IMPULSE_MIN_ALT_EXCESS_PCT=3.0
+BTC_IMPULSE_BASKET_SIZE=10
+BTC_IMPULSE_TAKE_PROFIT_PCT=10.0
+BTC_IMPULSE_STOP_LOSS_PCT=-3.0
+```
+
+SQLite tables:
+
+```text
+btc_impulse_events
+btc_impulse_alt_outcomes
+btc_impulse_baskets
+```
+
+Important stored fields:
+
+```text
+btc_impulse_events:
+  timestamp_ms, btc_window, window_minutes, btc_change_pct, btc_price,
+  market_regime, data_quality_*, status
+
+btc_impulse_alt_outcomes:
+  impulse_event_id, symbol, entry_price, entry_alt_change_pct,
+  entry_excess_return_pct, volume_ratio, return_5m, return_15m,
+  return_30m, return_60m, max_favorable_move, max_adverse_move,
+  data_quality_snapshot, status
+
+btc_impulse_baskets:
+  impulse_event_id, strategy_name, basket_candidates, basket_weights,
+  basket_return_5m, basket_return_15m, basket_return_30m, basket_return_60m,
+  basket_max_drawdown, basket_take_profit_hit, basket_stop_hit, status
+```
+
+This layer simulates a spot basket; it does not execute orders.
+
+API:
+
+```text
+GET /api/btc-impulse-events/recent?limit=50
 ```
 
 ## Dashboard Behavior
@@ -627,10 +747,10 @@ Recent verified expectations:
 Tests:
 
 ```powershell
-python -m unittest test_storage.py test_history_loader.py test_super_alerts.py test_statistical_events.py
+python -m unittest test_storage.py test_history_loader.py test_super_alerts.py test_statistical_events.py test_btc_impulse_strategy.py
 python -m unittest test_data_quality.py
 python -m unittest test_liquidation_alerts.py test_stream.py
-python -m py_compile data_quality.py liquidation_alerts.py config.py storage.py history_loader.py data_stream.py super_alerts.py statistical_events.py main.py web_server.py
+python -m py_compile data_quality.py liquidation_alerts.py btc_impulse_strategy.py config.py storage.py history_loader.py data_stream.py super_alerts.py statistical_events.py main.py web_server.py
 ```
 
 Check app processes:
@@ -652,7 +772,8 @@ Get-CimInstance Win32_Process -Filter "name = 'python.exe'" |
 Check port:
 
 ```powershell
-Get-NetTCPConnection -LocalPort 8000 -ErrorAction SilentlyContinue
+$port = if ($env:WEB_PORT) { $env:WEB_PORT } else { 8020 }
+Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue
 ```
 
 Check Redis realtime/history:
@@ -675,8 +796,9 @@ redis-cli KEYS "super_alert:last:*"
 Health checks:
 
 ```powershell
-Invoke-RestMethod -Uri http://127.0.0.1:8000/health -TimeoutSec 5
-Invoke-RestMethod -Uri http://127.0.0.1:8000/api/health-report -TimeoutSec 10
+$port = if ($env:WEB_PORT) { $env:WEB_PORT } else { 8020 }
+Invoke-RestMethod -Uri "http://127.0.0.1:$port/health" -TimeoutSec 5
+Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/health-report" -TimeoutSec 10
 ```
 
 Expected healthy data-quality fields:
@@ -689,18 +811,30 @@ data_quality.usable_symbols=100
 data_quality.skip_reasons={}
 ```
 
+With the current symbol list, `TONUSDT` may be rejected by Bybit. In that case
+`fresh_symbols` and `data_quality.usable_symbols` can be `99` until the symbol
+list is corrected.
+
 Statistical event APIs:
 
 ```powershell
-Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/events/recent?limit=10"
-Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/stats?limit=20"
+$port = if ($env:WEB_PORT) { $env:WEB_PORT } else { 8020 }
+Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/events/recent?limit=10"
+Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/stats?limit=20"
+```
+
+BTC impulse API:
+
+```powershell
+$port = if ($env:WEB_PORT) { $env:WEB_PORT } else { 8020 }
+Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/btc-impulse-events/recent?limit=10"
 ```
 
 ## Development Rules
 
 - Keep changes small and verify with tests or Redis after runtime changes.
 - Treat `main.py` as the real orchestrator.
-- Do not run multiple app instances on port `8000`.
+- Do not run multiple app instances on the same `WEB_PORT` value.
 - Do not reset or overwrite `data/events.db` unless explicitly requested.
 - Keep Redis history lists aligned, especially `hist:timestamp`.
 - After stream/storage changes, restart app and wait at least one scan cycle.
@@ -715,8 +849,6 @@ High priority:
 - Make Telegram queue durable if alert loss is unacceptable.
 - Add per-symbol stream health counters.
 - Add subscription error counters to metrics.
-- Fix or remove absorption until CVD history is stored.
-- Add data-quality fields to SQLite events/outcomes.
 
 Medium priority:
 

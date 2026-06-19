@@ -16,6 +16,7 @@ import aiohttp
 from event_store import EventStore
 from data_quality import assess_context_quality
 from liquidation_decision import decide_liquidation_signal
+from relative_strength import build_relative_strength
 from config import (
     REDIS_HOST,
     REDIS_PORT,
@@ -27,6 +28,7 @@ from config import (
     OPENAI_API_KEY,
     OPENAI_VISUAL_MODEL,
     LIQUIDATION_DECISION_WINDOW_MINUTES,
+    WEB_PORT,
     DEMO_MODE,
     logger,
 )
@@ -211,6 +213,69 @@ async def get_current_prices():
         except Exception as e:
             logger.debug(f"Error getting price for {symbol}: {e}")
     return prices
+
+
+def parse_realtime_hash(values: dict) -> dict:
+    numeric_fields = {
+        "last_price",
+        "bid_depth",
+        "ask_depth",
+        "minute_vol",
+        "total_cvd",
+        "liquidations",
+        "liquidation_update",
+        "open_interest",
+        "last_update",
+        "open_interest_update",
+    }
+    parsed = {}
+    for key, value in values.items():
+        if key in numeric_fields:
+            try:
+                parsed[key] = float(value)
+            except (TypeError, ValueError):
+                parsed[key] = 0.0
+        else:
+            parsed[key] = value
+    return parsed
+
+
+def parse_float_list(values: list) -> list[float]:
+    parsed = []
+    for value in values:
+        try:
+            parsed.append(float(value))
+        except (TypeError, ValueError):
+            parsed.append(0.0)
+    return parsed
+
+
+async def fetch_relative_strength_contexts(symbols: list[str]) -> dict:
+    """Read the Redis history needed by the relative strength page in one batch."""
+    contexts = {}
+    async with redis_client.pipeline() as pipe:
+        for symbol in symbols:
+            pipe.hgetall(f"realtime:{symbol}")
+            pipe.lrange(f"hist:timestamp:{symbol}", 0, -1)
+            pipe.lrange(f"hist:price:{symbol}", 0, -1)
+            pipe.lrange(f"hist:close:{symbol}", 0, -1)
+            pipe.lrange(f"hist:vol:{symbol}", 0, -1)
+        results = await pipe.execute()
+
+    for index, symbol in enumerate(symbols):
+        offset = index * 5
+        realtime = parse_realtime_hash(results[offset] or {})
+        timestamps = parse_float_list(results[offset + 1] or [])
+        prices = parse_float_list(results[offset + 2] or [])
+        closes = parse_float_list(results[offset + 3] or [])
+        volumes = parse_float_list(results[offset + 4] or [])
+        contexts[symbol] = {
+            "realtime": realtime,
+            "timestamps": timestamps,
+            "prices": closes or prices,
+            "volumes": volumes,
+        }
+    return contexts
 
 
 async def build_health_report():
@@ -459,6 +524,22 @@ async def landing_demo_asset():
 async def visual_check_page():
     """Serve the manual TradingView screenshot analyzer page."""
     return FileResponse("templates/visual_check.html")
+
+
+@app.get("/relative-strength")
+async def relative_strength_page():
+    """Serve the alt leaders vs BTC dashboard page."""
+    return FileResponse(
+        "templates/relative_strength.html", headers={"Cache-Control": "no-store"}
+    )
+
+
+@app.get("/alts-vs-btc")
+async def alts_vs_btc_page():
+    """Serve the alt leaders vs BTC dashboard page."""
+    return FileResponse(
+        "templates/relative_strength.html", headers={"Cache-Control": "no-store"}
+    )
 
 
 @app.get("/api/health-report")
@@ -717,6 +798,30 @@ async def recent_telegram_alerts_api(limit: int = 50, since: float = 0):
     return {"alerts": alerts}
 
 
+@app.get("/api/relative-strength")
+async def relative_strength_api(
+    window: str = "15m",
+    min_alt_change: float = 5.0,
+    min_excess: float = 3.0,
+    limit: int = 50,
+):
+    """Return altcoin leaders ranked by excess return versus BTC."""
+    try:
+        contexts = await fetch_relative_strength_contexts(SYMBOLS)
+        return build_relative_strength(
+            contexts,
+            symbols=SYMBOLS,
+            window=window,
+            min_alt_change=min_alt_change,
+            min_excess=min_excess,
+            limit=limit,
+            now_ms=time.time() * 1000,
+        )
+    except Exception as e:
+        logger.error(f"Relative strength API error: {e}")
+        return JSONResponse({"leaders": [], "error": str(e)}, status_code=500)
+
+
 @app.get("/api/events/recent")
 async def recent_statistical_events_api(limit: int = 100):
     """Return recent statistical impulse events from SQLite."""
@@ -743,6 +848,17 @@ async def event_stats_api(limit: int = 500):
     except Exception as e:
         logger.error(f"Statistical event stats API error: {e}")
         return JSONResponse({"stats": [], "error": str(e)}, status_code=500)
+
+
+@app.get("/api/btc-impulse-events/recent")
+async def recent_btc_impulse_events_api(limit: int = 50):
+    """Return BTC impulse alt-rotation events from SQLite."""
+    limit = max(1, min(limit, 200))
+    try:
+        return {"events": event_store.get_recent_btc_impulse_events(limit)}
+    except Exception as e:
+        logger.error(f"BTC impulse events API error: {e}")
+        return JSONResponse({"events": [], "error": str(e)}, status_code=500)
 
 
 @app.get("/api/liquidation-events/recent")
@@ -1309,4 +1425,4 @@ async def health_check():
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run(app, host="0.0.0.0", port=WEB_PORT)
