@@ -614,20 +614,27 @@ WS /ws
 
 Install dependencies:
 
-```powershell
-python -m pip install -r requirements.txt
+```bash
+python -m venv .venv
+.venv/bin/pip install -r requirements.txt
 ```
 
-Create `.env` if you need non-default Redis, Telegram, CoinMarketCap, or port
-settings. Bybit public spot WebSocket and public OHLCV can work without private
-API credentials.
+Create your local environment file from the public template:
+
+```bash
+cp .env.example .env
+```
+
+Adjust `.env` only if you need non-default Redis, Telegram, CoinMarketCap, or
+port settings. Bybit public spot WebSocket and public OHLCV can work without
+private API credentials.
 
 Start Redis before running the app.
 
 Run:
 
-```powershell
-python -u main.py
+```bash
+.venv/bin/python -u main.py
 ```
 
 Open:
@@ -637,6 +644,13 @@ http://localhost:8020
 ```
 
 Set `WEB_PORT` to use another port.
+
+For a presentation-safe demo:
+
+```bash
+DEMO_MODE=true .venv/bin/python scripts/seed_demo_data.py --reset
+DEMO_MODE=true .venv/bin/python -u main.py
+```
 
 ## Verification
 
