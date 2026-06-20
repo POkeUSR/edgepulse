@@ -53,10 +53,17 @@ Thumbs.db
 # Internal docs and local-only packaging artifacts
 DECISION_ENGINE_AUDIT.md
 DECISION_ENGINE.md
+DEMO.md
 design.html
+nfo.txt
 PITCH.md
 run_bybit_scanner.bat
 STRATEGY_SPEC.md
 UPGRADE.md
 VPS_DEPLOY.md
 worked_process.md
+trader.txt
+trader_de.txt
+trader_ru.txt
+trader_vi.txt
+trader_zh.txt
