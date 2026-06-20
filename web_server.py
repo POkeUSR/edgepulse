@@ -43,7 +43,7 @@ SYMBOLS_DESCRIPTION_FILE = Path("symbols.txt")
 TRADER_DESCRIPTION_LANGUAGES = {
     "en": ("English", Path("trader.txt")),
     "de": ("Deutsch", Path("trader_de.txt")),
-    "ru": ("Русский", Path("trader_ru.txt")),
+    "ru": ("Russian", Path("trader_ru.txt")),
     "zh": ("中文", Path("trader_zh.txt")),
     "vi": ("Tiếng Việt", Path("trader_vi.txt")),
 }
@@ -1170,11 +1170,11 @@ async def trader_description_language_page(language: str):
         for code, (label, _) in TRADER_DESCRIPTION_LANGUAGES.items()
     )
     return HTMLResponse(f"""<!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Описание сканера</title>
+    <title>Scanner Description</title>
     <style>
         :root {{
             --bg: #050505;

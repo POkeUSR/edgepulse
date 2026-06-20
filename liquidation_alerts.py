@@ -82,12 +82,12 @@ def detect_liquidation_alert(
     if short_liq_usd > long_liq_usd * min_imbalance_ratio and price_change_pct > 0:
         status = "BULLISH"
         direction = "up"
-        reason = "Массово ликвидируют шорты"
+        reason = "Short liquidations are surging"
         ratio = imbalance_ratio(short_liq_usd, long_liq_usd)
     elif long_liq_usd > short_liq_usd * min_imbalance_ratio and price_change_pct < 0:
         status = "BEARISH"
         direction = "down"
-        reason = "Массово ликвидируют лонги"
+        reason = "Long liquidations are surging"
         ratio = imbalance_ratio(long_liq_usd, short_liq_usd)
 
     if not status:

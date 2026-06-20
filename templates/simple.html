@@ -276,11 +276,11 @@
     <main>
         <header>
             <div>
-                <h1>Простой обзор рынка</h1>
-                <p class="muted">Короткий экран: что важно сейчас, где риск, куда смотреть.</p>
+                <h1>Simple Market Overview</h1>
+                <p class="muted">Short screen: what matters now, where the risk is, and where to look.</p>
             </div>
             <div class="top-actions">
-                <button class="button" id="refresh-btn">Обновить</button>
+                <button class="button" id="refresh-btn">Refresh</button>
                 <a class="button" href="/">Pro View</a>
                 <a class="button" href="/relative-strength">Alt/BTC</a>
                 <a class="button" href="/health-report" target="_blank" rel="noopener">Health</a>
@@ -289,55 +289,55 @@
 
         <section class="grid summary-grid">
             <div class="panel summary-panel">
-                <h2>Что сейчас делать</h2>
+                <h2>What to do now</h2>
                 <div class="decision">
                     <div id="market-signal" class="signal watch">WATCH</div>
                     <div>
-                        <p id="market-reason" class="reason">Загружаю рыночный контекст.</p>
+                        <p id="market-reason" class="reason">Loading market context.</p>
                         <div class="status-line" id="market-tags"></div>
                     </div>
                 </div>
                 <div class="footer">
-                    BUY/SELL показывается только когда есть несколько подтверждений. Если данные спорные или истории мало, экран показывает WATCH.
+                    BUY/SELL appears only when there are multiple confirmations. If the data conflicts or the history is thin, the screen shows WATCH.
                 </div>
             </div>
 
             <div class="panel summary-panel">
-                <h2>Состояние системы</h2>
+                <h2>System status</h2>
                 <div class="status-line" id="health-pills"></div>
                 <details>
-                    <summary>Технические детали</summary>
+                    <summary>Technical details</summary>
                     <pre id="health-raw">loading</pre>
                 </details>
             </div>
         </section>
 
         <section class="section panel">
-            <h2>Монеты для внимания</h2>
+            <h2>Coins to watch</h2>
             <div id="top-symbols" class="list">
-                <div class="empty">Загружаю последние сигналы.</div>
+                <div class="empty">Loading latest signals.</div>
             </div>
         </section>
 
         <section class="section grid cards-grid">
             <div class="panel">
-                <h2>AI по ликвидациям</h2>
+                <h2>Liquidation AI</h2>
                 <div id="liquidation-ai-list" class="list">
-                    <div class="empty">Пока нет статистических liquidation-событий.</div>
+                    <div class="empty">No statistical liquidation events yet.</div>
                 </div>
             </div>
 
             <div class="panel">
-                <h2>Сильные движения</h2>
+                <h2>Strong moves</h2>
                 <div id="super-list" class="list">
-                    <div class="empty">Пока нет сильных движений.</div>
+                    <div class="empty">No strong moves yet.</div>
                 </div>
             </div>
 
             <div class="panel">
-                <h2>Исторические паттерны</h2>
+                <h2>Historical patterns</h2>
                 <div id="stat-list" class="list">
-                    <div class="empty">Пока нет свежих статистических событий.</div>
+                    <div class="empty">No recent statistical events yet.</div>
                 </div>
             </div>
         </section>
@@ -403,12 +403,12 @@
         function readableReason(alert) {
             if (alert.type === 'liquidation_alert') {
                 const side = alert.status === 'BULLISH' ? 'short liquidations dominate' : 'long liquidations dominate';
-                return `Ликвидации: ${side}, сумма ${formatUsd(alert.total_liq_usd)}.`;
+                return `Liquidations: ${side}, total ${formatUsd(alert.total_liq_usd)}.`;
             }
             if (alert.type === 'super_alert') {
-                return `Резкое движение ${formatPct(alert.change_pct)} за ${alert.window_minutes || '?'} мин.`;
+                return `Sharp move ${formatPct(alert.change_pct)} over ${alert.window_minutes || '?'} min.`;
             }
-            const reasoning = Array.isArray(alert.reasoning) ? alert.reasoning.slice(0, 2).join(', ') : 'обычный сигнал сканера';
+            const reasoning = Array.isArray(alert.reasoning) ? alert.reasoning.slice(0, 2).join(', ') : 'regular scanner signal';
             return `${reasoning}. Score ${alert.score ?? 'n/a'}.`;
         }
 
@@ -437,25 +437,25 @@
             const activeAlerts = state.alerts.length;
 
             let signal = 'WATCH';
-            let reason = 'Нет достаточного совпадения факторов для LONG или SHORT. Лучше наблюдать.';
+            let reason = 'There is not enough alignment for LONG or SHORT. Better to watch.';
             const tags = [];
 
             if (!okHealth) {
-                tags.push('данные ограничены');
-                reason = 'Система не полностью здорова, поэтому торговый вывод лучше не усиливать.';
+                tags.push('limited data');
+                reason = 'The system is not fully healthy, so the trading view should stay conservative.';
             }
 
             if (liqLong > liqShort && superUp >= superDown && liqLong > 0) {
                 signal = 'LONG';
-                reason = 'Есть LONG-смещение по liquidation AI и рынок не показывает противоположного сильного давления.';
+                reason = 'Liquidation AI has a LONG bias and the market is not showing strong opposing pressure.';
             } else if (liqShort > liqLong && superDown >= superUp && liqShort > 0) {
                 signal = 'SHORT';
-                reason = 'Есть SHORT-смещение по liquidation AI и рынок не показывает противоположного сильного давления.';
+                reason = 'Liquidation AI has a SHORT bias and the market is not showing strong opposing pressure.';
             } else if (activeAlerts > 20) {
-                reason = 'Рынок активный, но сигналы разнонаправленные. Нужна фильтрация по конкретной монете.';
+                reason = 'The market is active, but the signals are mixed. Filter by a specific coin.';
             }
 
-            tags.push(`${activeAlerts} сигналов`);
+            tags.push(`${activeAlerts} signals`);
             tags.push(`${state.liquidationEvents.length} liq AI`);
             tags.push(state.health?.overall_status || 'health ?');
             return { signal, reason, tags };
@@ -492,7 +492,7 @@
         function renderTopSymbols() {
             const top = uniqueTopAlerts(state.alerts);
             if (!top.length) {
-                $('top-symbols').innerHTML = '<div class="empty">Пока нет свежих сигналов.</div>';
+                $('top-symbols').innerHTML = '<div class="empty">No fresh signals yet.</div>';
                 return;
             }
             $('top-symbols').innerHTML = top.map(alert => {
@@ -511,7 +511,7 @@
         function renderLiquidationAi() {
             const events = state.liquidationEvents.slice(0, 5);
             if (!events.length) {
-                $('liquidation-ai-list').innerHTML = '<div class="empty">Пока нет событий, прошедших AI-фильтр. Сырые ликвидации при этом могут собираться.</div>';
+                $('liquidation-ai-list').innerHTML = '<div class="empty">No events have passed the AI filter yet. Raw liquidations may still be collected.</div>';
                 return;
             }
             $('liquidation-ai-list').innerHTML = events.map(event => {
@@ -521,7 +521,7 @@
                 return `
                     <div class="row compact">
                         <div class="symbol">${escapeHtml(event.symbol)}</div>
-                        <div class="metric">Продолжение ${escapeHtml(continuation)}%, откат ${escapeHtml(reversion)}%, выборка ${escapeHtml(event.sample_size ?? 0)}</div>
+                        <div class="metric">Continuation ${escapeHtml(continuation)}%, reversion ${escapeHtml(reversion)}%, sample ${escapeHtml(event.sample_size ?? 0)}</div>
                         <div><span class="badge ${signalClass(signal)}">${escapeHtml(signal)}</span></div>
                     </div>
                 `;
@@ -531,7 +531,7 @@
         function renderSuperAlerts() {
             const events = state.alerts.filter(alert => alert.type === 'super_alert').slice(0, 5);
             if (!events.length) {
-                $('super-list').innerHTML = '<div class="empty">Пока нет свежих super alerts.</div>';
+                $('super-list').innerHTML = '<div class="empty">No fresh super alerts yet.</div>';
                 return;
             }
             $('super-list').innerHTML = events.map(alert => {
@@ -549,7 +549,7 @@
         function renderStatEvents() {
             const events = state.statEvents.slice(0, 5);
             if (!events.length) {
-                $('stat-list').innerHTML = '<div class="empty">Пока нет свежих исторических паттернов.</div>';
+                $('stat-list').innerHTML = '<div class="empty">No fresh historical patterns yet.</div>';
                 return;
             }
             $('stat-list').innerHTML = events.map(event => {
@@ -559,7 +559,7 @@
                 return `
                     <div class="row compact">
                         <div class="symbol">${escapeHtml(event.symbol)}</div>
-                        <div class="metric">${escapeHtml(event.direction)}. История: ${escapeHtml(stats.sample_size ?? 0)} похожих, bias ${escapeHtml(stats.bias || 'LOW_SAMPLE')}.</div>
+                        <div class="metric">${escapeHtml(event.direction)}. History: ${escapeHtml(stats.sample_size ?? 0)} similar events, bias ${escapeHtml(stats.bias || 'LOW_SAMPLE')}.</div>
                         <div><span class="badge ${signalClass(isUp ? 'BUY' : 'SELL')}">${label}</span></div>
                     </div>
                 `;
@@ -583,7 +583,7 @@
 
         async function refresh() {
             $('refresh-btn').disabled = true;
-            $('refresh-btn').textContent = 'Обновляю...';
+            $('refresh-btn').textContent = 'Refreshing...';
             try {
                 const [health, alerts, statEvents, liquidationEvents] = await Promise.all([
                     fetchJson('/api/health-report'),
@@ -597,10 +597,10 @@
                 state.liquidationEvents = Array.isArray(liquidationEvents.events) ? liquidationEvents.events : [];
                 renderAll();
             } catch (error) {
-                $('market-reason').textContent = `Не удалось обновить данные: ${error.message}`;
+                $('market-reason').textContent = `Failed to refresh data: ${error.message}`;
             } finally {
                 $('refresh-btn').disabled = false;
-                $('refresh-btn').textContent = 'Обновить';
+                $('refresh-btn').textContent = 'Refresh';
             }
         }
 

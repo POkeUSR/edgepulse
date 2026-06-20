@@ -459,7 +459,7 @@
 
         function renderAnalysis(rawText) {
             const parsed = parseAnalysis(rawText);
-            const summaryRu = parsed.summary_ru || parsed.summary || 'Нет русского описания.';
+            const summaryRu = parsed.summary_ru || parsed.summary || 'No Russian summary.';
             const summaryEn = parsed.summary_en || parsed.summary || 'No English summary.';
             result.innerHTML = `
                 <div class="result-header">

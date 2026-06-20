@@ -478,33 +478,33 @@
 
         function buildPerplexityPrompt(symbol) {
             const token = tokenName(symbol);
-            return `Анализируй криптотокен ${token} как опытный трейдер.
-Дай ответ ТОЛЬКО в следующем формате:
+            return `Analyze the crypto token ${token} like an experienced trader.
+Reply ONLY in the following format:
 
-## 📊 Ключевые выводы для торговли
-[Только 5-7 кратких пунктов в таблице: параметр | вывод]
+## 📊 Key trading takeaways
+[Only 5-7 short table rows: parameter | takeaway]
 
-## 🎯 Трейдерские рекомендации
+## 🎯 Trader recommendations
 
-### ✅ Позитивные сигналы
-[3-4 коротких пункта]
+### ✅ Positive signals
+[3-4 short bullet points]
 
-### ⚠️ Риски
-[3-4 коротких пункта]
+### ⚠️ Risks
+[3-4 short bullet points]
 
-### 💡 Стратегия
-| Тип трейдера | Действие |
-|-------------|----------|
-| Скейлер/дня | [1-2 строки] |
-| Свинг-трейдер | [1-2 строки] |
-| Долгосрочный | [1-2 строки] |
-| Новичок | [1-2 строки] |
+### 💡 Strategy
+| Trader type | Action |
+|-------------|--------|
+| Scalper / intraday | [1-2 lines] |
+| Swing trader | [1-2 lines] |
+| Long-term | [1-2 lines] |
+| Beginner | [1-2 lines] |
 
-## 📌 Итоговый вывод
-[2-3 строки: характеристика токена + подходит ли]
-Рекомендация: [1-2 строки: размер позиции + что отслеживать]
+## 📌 Final conclusion
+[2-3 lines: token profile + whether it fits]
+Recommendation: [1-2 lines: position size + what to watch]
 
-НЕ пиши сводку, цену, новости, токеномику — только стратегию и выводы.`;
+Do NOT write a market summary, price, news, or tokenomics — only strategy and conclusions.`;
         }
 
         function showToast(message) {
@@ -554,13 +554,13 @@
             if (popup) popup.opener = null;
 
             if (copied && popup) {
-                showToast(`Промт для ${tokenName(symbol)} скопирован в буфер. Вставь его в Perplexity.`);
+                showToast(`Prompt for ${tokenName(symbol)} copied to the clipboard. Paste it into Perplexity.`);
             } else if (copied) {
-                showToast(`Промт для ${tokenName(symbol)} скопирован, но новая вкладка заблокирована. Открой Perplexity вручную.`);
+                showToast(`Prompt for ${tokenName(symbol)} was copied, but the new tab was blocked. Open Perplexity manually.`);
             } else if (popup) {
-                showToast(`Perplexity открыт, но буфер обмена недоступен. Попробуй еще раз с localhost/HTTPS.`);
+                showToast(`Perplexity opened, but the clipboard is unavailable. Try again with localhost/HTTPS.`);
             } else {
-                showToast(`Новая вкладка и буфер обмена заблокированы. Попробуй еще раз с localhost/HTTPS.`);
+                showToast(`The new tab and clipboard are blocked. Try again with localhost/HTTPS.`);
             }
         }
 
