@@ -49,3 +49,14 @@ dump.rdb
 Thumbs.db
 *.swp
 *.swo
+
+# Internal docs and local-only packaging artifacts
+DECISION_ENGINE_AUDIT.md
+DECISION_ENGINE.md
+design.html
+PITCH.md
+run_bybit_scanner.bat
+STRATEGY_SPEC.md
+UPGRADE.md
+VPS_DEPLOY.md
+worked_process.md
